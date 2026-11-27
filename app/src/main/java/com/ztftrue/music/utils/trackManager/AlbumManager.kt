@@ -2,8 +2,10 @@ package com.ztftrue.music.utils.trackManager
 
 import android.content.ContentResolver
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
 import com.ztftrue.music.utils.SortUtils
 import com.ztftrue.music.utils.model.AlbumList
 
@@ -26,17 +28,10 @@ object AlbumManager {
             MediaStore.Audio.Albums.LAST_YEAR,
         )
         val sortOrder = sortOrder1.ifBlank { "${MediaStore.Audio.Albums.ALBUM} ASC" }
-        val musicResolver = context.contentResolver
-        val cursor = musicResolver.query(
-            MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
-            playListProjection,
-            null,
-            null,
-            sortOrder
-        )
         val mergedMap = LinkedHashMap<String, AlbumList>()
         val longMap = LinkedHashMap<Long, AlbumList>()
-        cursor?.use {
+
+        val processAlbumCursor: (Cursor) -> Unit = { cursor ->
             if (cursor.moveToFirst()) {
                 val albumColumn = cursor.getColumnIndex(MediaStore.Audio.Albums.ALBUM)
                 val idColumn = cursor.getColumnIndex(MediaStore.Audio.Albums._ID)
@@ -94,6 +89,16 @@ object AlbumManager {
                 } while (cursor.moveToNext())
             }
         }
+
+        MediaStoreHelper.queryAlbums(
+            context,
+            MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
+            playListProjection,
+            null,
+            null,
+            sortOrder,
+            processAlbumCursor
+        )
         if (needMerge) {
             val finalPlayList: Map<Long, AlbumList> = mergedMap.values.associateBy { it.id }
             list.putAll(finalPlayList)
@@ -122,14 +127,8 @@ object AlbumManager {
         val mergedMap = LinkedHashMap<String, AlbumList>()
         val selection = "${MediaStore.Audio.Albums.ALBUM} LIKE ?"
         val selectionArgs = arrayOf("%$name%")
-        val contentResolver: ContentResolver = context.contentResolver
-        contentResolver.query(
-            MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
-            projection,
-            selection,
-            selectionArgs,
-            null
-        )?.use { cursor ->
+
+        val processCursor: (Cursor) -> Unit = { cursor ->
             if (cursor.moveToFirst()) {
                 val albumColumn = cursor.getColumnIndex(MediaStore.Audio.Albums.ALBUM)
                 val idColumn = cursor.getColumnIndex(MediaStore.Audio.Albums._ID)
@@ -188,6 +187,16 @@ object AlbumManager {
                 } while (cursor.moveToNext())
             }
         }
+
+        MediaStoreHelper.queryAlbums(
+            context,
+            MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            null,
+            processCursor
+        )
         val res = if (needMerge) {
             ArrayList(mergedMap.values)
         } else {
@@ -213,27 +222,31 @@ object AlbumManager {
 
         // Create a cursor to query the media store for tracks in the genre
         val list = ArrayList<AlbumList>()
-        context.contentResolver.query(
-            genreId,
-            trackProjection,
-            selection,
-            selectionArgs,
-            sortOrder
-        )?.use { trackCursor ->
-            if (trackCursor.moveToFirst()) {
-                val idColumn = trackCursor.getColumnIndex(MediaStore.Audio.Albums.ALBUM_ID)
-                do {
-                    val trackId: Long = trackCursor.getLong(idColumn)
-                    val resolvedAlbum = albumsHashMap[trackId] ?: if (mergedIdsMap != null) {
-                        albumsHashMap.values.firstOrNull { mergedIdsMap[it.id]?.contains(trackId) == true }
-                    } else null
-                    resolvedAlbum?.let {
-                        if (!list.contains(it)) {
-                            list.add(it)
+        try {
+            context.contentResolver.query(
+                genreId,
+                trackProjection,
+                selection,
+                selectionArgs,
+                sortOrder
+            )?.use { trackCursor ->
+                if (trackCursor.moveToFirst()) {
+                    val idColumn = trackCursor.getColumnIndex(MediaStore.Audio.Albums.ALBUM_ID)
+                    do {
+                        val trackId: Long = trackCursor.getLong(idColumn)
+                        val resolvedAlbum = albumsHashMap[trackId] ?: if (mergedIdsMap != null) {
+                            albumsHashMap.values.firstOrNull { mergedIdsMap[it.id]?.contains(trackId) == true }
+                        } else null
+                        resolvedAlbum?.let {
+                            if (!list.contains(it)) {
+                                list.add(it)
+                            }
                         }
-                    }
-                } while (trackCursor.moveToNext())
+                    } while (trackCursor.moveToNext())
+                }
             }
+        } catch (e: Exception) {
+            Log.w("AlbumManager", "Failed to query albums by genre: $genreId", e)
         }
         return list
     }
@@ -257,27 +270,31 @@ object AlbumManager {
 
         // Create a cursor to query the media store for tracks in the genre
         val list = ArrayList<AlbumList>()
-        context.contentResolver.query(
-            genreId,
-            trackProjection,
-            selection,
-            selectionArgs,
-            sortOrder
-        )?.use { trackCursor ->
-            if (trackCursor.moveToFirst()) {
-                val idColumn = trackCursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
-                do {
-                    val trackId: Long = trackCursor.getLong(idColumn)
-                    val resolvedAlbum = albumsHashMap[trackId] ?: if (mergedIdsMap != null) {
-                        albumsHashMap.values.firstOrNull { mergedIdsMap[it.id]?.contains(trackId) == true }
-                    } else null
-                    resolvedAlbum?.let {
-                        if (!list.contains(it)) {
-                            list.add(it)
+        try {
+            context.contentResolver.query(
+                genreId,
+                trackProjection,
+                selection,
+                selectionArgs,
+                sortOrder
+            )?.use { trackCursor ->
+                if (trackCursor.moveToFirst()) {
+                    val idColumn = trackCursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
+                    do {
+                        val trackId: Long = trackCursor.getLong(idColumn)
+                        val resolvedAlbum = albumsHashMap[trackId] ?: if (mergedIdsMap != null) {
+                            albumsHashMap.values.firstOrNull { mergedIdsMap[it.id]?.contains(trackId) == true }
+                        } else null
+                        resolvedAlbum?.let {
+                            if (!list.contains(it)) {
+                                list.add(it)
+                            }
                         }
-                    }
-                } while (trackCursor.moveToNext())
+                    } while (trackCursor.moveToNext())
+                }
             }
+        } catch (e: Exception) {
+            Log.w("AlbumManager", "Failed to query albums by artist: $genreId", e)
         }
         return list
     }
@@ -287,24 +304,28 @@ object AlbumManager {
         context: Context,
         albumId: Long,
     ): AlbumList? {
-        val infoCursor = context.contentResolver.query(
-            MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
-            arrayOf(
-                MediaStore.Audio.Albums._ID,
-                MediaStore.Audio.Albums.ALBUM,
-                MediaStore.Audio.Albums.ARTIST,
-                MediaStore.Audio.Albums.ALBUM_ID,
-                MediaStore.Audio.Albums.NUMBER_OF_SONGS,
-                MediaStore.Audio.Albums.FIRST_YEAR,
-                MediaStore.Audio.Albums.LAST_YEAR
-            ),
-            "${MediaStore.Audio.Albums._ID} = ?",
-            arrayOf(albumId.toString()),
-            null
-        )
         var albumList: AlbumList? = null
-        infoCursor?.use {
-            if (it.moveToFirst()) {
+        val projection = arrayOf(
+            MediaStore.Audio.Albums._ID,
+            MediaStore.Audio.Albums.ALBUM,
+            MediaStore.Audio.Albums.ARTIST,
+            MediaStore.Audio.Albums.ALBUM_ID,
+            MediaStore.Audio.Albums.NUMBER_OF_SONGS,
+            MediaStore.Audio.Albums.FIRST_YEAR,
+            MediaStore.Audio.Albums.LAST_YEAR
+        )
+        val selection = "${MediaStore.Audio.Albums._ID} = ?"
+        val selectionArgs = arrayOf(albumId.toString())
+
+        MediaStoreHelper.queryAlbums(
+            context,
+            MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            null
+        ) { it ->
+            if (albumList == null && it.moveToFirst()) {
                 val idColumn = it.getColumnIndex(MediaStore.Audio.Albums._ID)
                 val albumIdColumn = it.getColumnIndex(MediaStore.Audio.Albums.ALBUM_ID)
                 val actualIdCol = if (idColumn != -1) idColumn else albumIdColumn

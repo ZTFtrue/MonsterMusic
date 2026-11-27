@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.Cursor
 import android.graphics.Bitmap
 import android.media.MediaScannerConnection
 import android.media.MediaScannerConnection.MediaScannerConnectionClient
@@ -118,10 +119,7 @@ object TracksManager {
         val musicResolver = context.contentResolver
         val mapFolder = LinkedHashMap<Long, FolderList>()
         val map: HashMap<Long, LinkedHashMap<Long, MusicItem>> = HashMap()
-        musicResolver.query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            trackMediaProjection, selection, selectionArgs.toTypedArray(), sortOrder
-        )?.use { cursor ->
+        val processAudioCursor: (Cursor) -> Unit = { cursor ->
             if (cursor.moveToFirst()) {
                 val bucketIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.BUCKET_ID)
                 val bucketNameColumn =
@@ -217,6 +215,16 @@ object TracksManager {
             }
         }
 
+        MediaStoreHelper.queryAudio(
+            context,
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            trackMediaProjection,
+            selection,
+            selectionArgs.toTypedArray(),
+            sortOrder,
+            processAudioCursor
+        )
+
         val videoSupportEnable = SharedPreferencesUtils.getVideoSupportEnable(context)
         if (videoSupportEnable) {
             val hasVideoPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -276,90 +284,90 @@ object TracksManager {
                     MediaStore.Video.Media.DATE_ADDED
                 )
 
-                try {
-                    musicResolver.query(
-                        MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                        videoProjection,
-                        videoSelectionBuilder.toString(),
-                        videoSelectionArgs.toTypedArray(),
-                        "${MediaStore.Video.Media.TITLE} ASC"
-                    )?.use { cursor ->
-                        if (cursor.moveToFirst()) {
-                            val bucketIdCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_ID)
-                            val bucketNameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
-                            val idCol = cursor.getColumnIndex(MediaStore.Video.Media._ID)
-                            val dataCol = cursor.getColumnIndex(MediaStore.Video.Media.DATA)
-                            val artistCol = cursor.getColumnIndex(MediaStore.Video.Media.ARTIST)
-                            val durationCol = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
-                            val titleCol = cursor.getColumnIndex(MediaStore.Video.Media.TITLE)
-                            val displayNameCol = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
-                            val albumCol = cursor.getColumnIndex(MediaStore.Video.Media.ALBUM)
+                val processVideoCursor: (Cursor) -> Unit = { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val bucketIdCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_ID)
+                        val bucketNameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+                        val idCol = cursor.getColumnIndex(MediaStore.Video.Media._ID)
+                        val dataCol = cursor.getColumnIndex(MediaStore.Video.Media.DATA)
+                        val artistCol = cursor.getColumnIndex(MediaStore.Video.Media.ARTIST)
+                        val durationCol = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
+                        val titleCol = cursor.getColumnIndex(MediaStore.Video.Media.TITLE)
+                        val displayNameCol = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
+                        val albumCol = cursor.getColumnIndex(MediaStore.Video.Media.ALBUM)
 
-                            do {
-                                val rawVideoID = cursor.getLong(idCol)
-                                val folderId = cursor.getLong(bucketIdCol)
-                                val folderName = cursor.getString(bucketNameCol)
-                                val path = cursor.getString(dataCol) ?: ""
+                        do {
+                            val rawVideoID = cursor.getLong(idCol)
+                            val folderId = cursor.getLong(bucketIdCol)
+                            val folderName = cursor.getString(bucketNameCol)
+                            val path = cursor.getString(dataCol) ?: ""
 
-                                if (isWhitelistMode) {
-                                    val inWhitelist = normalizedWhitelistPaths.any { folderPath ->
-                                        path.startsWith("$folderPath/", ignoreCase = true) ||
-                                        path.substringBeforeLast('/', "").equals(folderPath, ignoreCase = true)
-                                    }
-                                    if (!inWhitelist) continue
-                                } else {
-                                    val inBlacklist = normalizedBlacklistPaths.any { folderPath ->
-                                        path.startsWith("$folderPath/", ignoreCase = true) ||
-                                        path.substringBeforeLast('/', "").equals(folderPath, ignoreCase = true)
-                                    }
-                                    if (inBlacklist || ignoreFoldersMap.contains(folderId)) continue
+                            if (isWhitelistMode) {
+                                val inWhitelist = normalizedWhitelistPaths.any { folderPath ->
+                                    path.startsWith("$folderPath/", ignoreCase = true) ||
+                                    path.substringBeforeLast('/', "").equals(folderPath, ignoreCase = true)
                                 }
+                                if (!inWhitelist) continue
+                            } else {
+                                val inBlacklist = normalizedBlacklistPaths.any { folderPath ->
+                                    path.startsWith("$folderPath/", ignoreCase = true) ||
+                                    path.substringBeforeLast('/', "").equals(folderPath, ignoreCase = true)
+                                }
+                                if (inBlacklist || ignoreFoldersMap.contains(folderId)) continue
+                            }
 
-                                val displayName = cursor.getString(displayNameCol) ?: "Unknown"
-                                val thisTitle = cursor.getString(titleCol) ?: displayName
-                                val thisArtist = cursor.getString(artistCol) ?: "<video>"
-                                val duration = cursor.getLong(durationCol)
-                                val album = cursor.getString(albumCol) ?: "<video>"
+                            val displayName = cursor.getString(displayNameCol) ?: "Unknown"
+                            val thisTitle = cursor.getString(titleCol) ?: displayName
+                            val thisArtist = cursor.getString(artistCol) ?: "<video>"
+                            val duration = cursor.getLong(durationCol)
+                            val album = cursor.getString(albumCol) ?: "<video>"
 
-                                // Bijective negative ID mapping to guarantee zero ID collision with audio
-                                val musicID = -(rawVideoID + 1L)
+                            // Bijective negative ID mapping to guarantee zero ID collision with audio
+                            val musicID = -(rawVideoID + 1L)
 
-                                val musicItem = MusicItem(
-                                    tableId = null,
-                                    id = musicID,
-                                    name = thisTitle,
-                                    path = path,
-                                    duration = duration,
-                                    displayName = displayName,
-                                    album = album,
-                                    albumId = 0L,
-                                    artist = thisArtist,
-                                    artistId = 0L,
-                                    genre = "Video",
-                                    genreId = 0L,
-                                    year = 0,
-                                    songNumber = 0
+                            val musicItem = MusicItem(
+                                tableId = null,
+                                id = musicID,
+                                name = thisTitle,
+                                path = path,
+                                duration = duration,
+                                displayName = displayName,
+                                album = album,
+                                albumId = 0L,
+                                artist = thisArtist,
+                                artistId = 0L,
+                                genre = "Video",
+                                genreId = 0L,
+                                year = 0,
+                                songNumber = 0
+                            )
+
+                            tracksHashMap[musicID] = musicItem
+                            allTracksHashMap?.set(musicID, musicItem)
+                            map.getOrPut(folderId) {
+                                LinkedHashMap()
+                            }[musicID] = musicItem
+                            mapFolder.putIfAbsent(
+                                folderId, FolderList(
+                                    path = path.substringBeforeLast('/', ""),
+                                    name = folderName ?: "/",
+                                    id = folderId,
+                                    trackNumber = map[folderId]?.size ?: 0,
                                 )
-
-                                tracksHashMap[musicID] = musicItem
-                                allTracksHashMap?.set(musicID, musicItem)
-                                map.getOrPut(folderId) {
-                                    LinkedHashMap()
-                                }[musicID] = musicItem
-                                mapFolder.putIfAbsent(
-                                    folderId, FolderList(
-                                        path = path.substringBeforeLast('/', ""),
-                                        name = folderName ?: "/",
-                                        id = folderId,
-                                        trackNumber = map[folderId]?.size ?: 0,
-                                    )
-                                )
-                            } while (cursor.moveToNext())
-                        }
+                            )
+                        } while (cursor.moveToNext())
                     }
-                } catch (e: Exception) {
-                    Log.w("TracksManager", "Error querying MediaStore.Video.Media", e)
                 }
+
+                MediaStoreHelper.queryVideo(
+                    context,
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    videoProjection,
+                    videoSelectionBuilder.toString(),
+                    videoSelectionArgs.toTypedArray(),
+                    "${MediaStore.Video.Media.TITLE} ASC",
+                    processVideoCursor
+                )
             }
         }
 
@@ -392,21 +400,45 @@ object TracksManager {
         )
         val sortOrder = sortOrder1?.ifBlank { "${MediaStore.Audio.Media.TITLE} ASC" }
         val list = ArrayList<MusicItem>()
-        context.contentResolver.query(
+        val seenIds = HashSet<Long>()
+
+        MediaStoreHelper.queryAudio(
+            context,
             uri,
             trackProjection,
             selection,
             selectionArgs,
             sortOrder
-        )?.use { trackCursor ->
+        ) { trackCursor ->
             if (trackCursor.moveToFirst()) {
                 val idColumn = trackCursor.getColumnIndex(MediaStore.Audio.Media._ID)
                 do {
                     val trackId: Long = trackCursor.getLong(idColumn)
-                    tracksHashMap[trackId]?.let { list.add(it) }
+                    tracksHashMap[trackId]?.let {
+                        if (seenIds.add(trackId)) {
+                            list.add(it)
+                        }
+                    }
                 } while (trackCursor.moveToNext())
             }
         }
+
+        // Fallback: If query returned 0 tracks, but we have tracks in memory,
+        // attempt to filter from tracksHashMap directly when selection is by ALBUM_ID, ARTIST_ID, or BUCKET_ID.
+        if (list.isEmpty() && tracksHashMap.isNotEmpty() && selectionArgs != null && selectionArgs.isNotEmpty()) {
+            if (selection?.contains(MediaStore.Audio.Media.ALBUM_ID) == true) {
+                val targetIds = selectionArgs.mapNotNull { it.toLongOrNull() }.toSet()
+                tracksHashMap.values.filter { targetIds.contains(it.albumId) }.forEach {
+                    if (seenIds.add(it.id)) list.add(it)
+                }
+            } else if (selection?.contains(MediaStore.Audio.Media.ARTIST_ID) == true) {
+                val targetIds = selectionArgs.mapNotNull { it.toLongOrNull() }.toSet()
+                tracksHashMap.values.filter { targetIds.contains(it.artistId) }.forEach {
+                    if (seenIds.add(it.id)) list.add(it)
+                }
+            }
+        }
+
         SortUtils.sortTracks(list, sortOrder1)
         return list
     }
@@ -429,54 +461,49 @@ object TracksManager {
         val selectionArgs = arrayOf("%$searchName%", "%$searchName%")
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
-        try {
-            // Create a cursor to query the media store for tracks matching title or artist
-            context.contentResolver.query(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                trackProjection,
-                selection,
+        MediaStoreHelper.queryAudio(
+            context,
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            trackProjection,
+            selection,
+            selectionArgs,
+            sortOrder
+        ) { trackCursor ->
+            if (trackCursor.moveToFirst()) {
+                val idColumn = trackCursor.getColumnIndex(MediaStore.Audio.Media._ID)
+                do {
+                    val trackId: Long = trackCursor.getLong(idColumn)
+                    tracksHashMap[trackId]?.let { item ->
+                        if (seenIds.add(trackId)) {
+                            list.add(item)
+                        }
+                    }
+                } while (trackCursor.moveToNext())
+            }
+        }
+
+        if (SharedPreferencesUtils.getVideoSupportEnable(context)) {
+            val videoSelection = "${MediaStore.Video.Media.TITLE} LIKE ? OR ${MediaStore.Video.Media.ARTIST} LIKE ?"
+            MediaStoreHelper.queryVideo(
+                context,
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Video.Media._ID),
+                videoSelection,
                 selectionArgs,
-                sortOrder
-            )?.use { trackCursor ->
+                "${MediaStore.Video.Media.TITLE} ASC"
+            ) { trackCursor ->
                 if (trackCursor.moveToFirst()) {
-                    val idColumn = trackCursor.getColumnIndex(MediaStore.Audio.Media._ID)
+                    val idColumn = trackCursor.getColumnIndex(MediaStore.Video.Media._ID)
                     do {
-                        val trackId: Long = trackCursor.getLong(idColumn)
-                        tracksHashMap[trackId]?.let { item ->
-                            if (seenIds.add(trackId)) {
+                        val rawVideoId: Long = trackCursor.getLong(idColumn)
+                        val videoMusicId = -(rawVideoId + 1L)
+                        tracksHashMap[videoMusicId]?.let { item ->
+                            if (seenIds.add(videoMusicId)) {
                                 list.add(item)
                             }
                         }
                     } while (trackCursor.moveToNext())
                 }
-            }
-        } catch (_: Exception) {
-        }
-
-        if (SharedPreferencesUtils.getVideoSupportEnable(context)) {
-            try {
-                val videoSelection = "${MediaStore.Video.Media.TITLE} LIKE ? OR ${MediaStore.Video.Media.ARTIST} LIKE ?"
-                context.contentResolver.query(
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                    arrayOf(MediaStore.Video.Media._ID),
-                    videoSelection,
-                    selectionArgs,
-                    "${MediaStore.Video.Media.TITLE} ASC"
-                )?.use { trackCursor ->
-                    if (trackCursor.moveToFirst()) {
-                        val idColumn = trackCursor.getColumnIndex(MediaStore.Video.Media._ID)
-                        do {
-                            val rawVideoId: Long = trackCursor.getLong(idColumn)
-                            val videoMusicId = -(rawVideoId + 1L)
-                            tracksHashMap[videoMusicId]?.let { item ->
-                                if (seenIds.add(videoMusicId)) {
-                                    list.add(item)
-                                }
-                            }
-                        } while (trackCursor.moveToNext())
-                    }
-                }
-            } catch (_: Exception) {
             }
         }
 
@@ -643,15 +670,15 @@ object TracksManager {
 
         var musicItem: MusicItem? = null
         val selectionArgs = arrayOf(musicId.toString())
-        contentResolver.query(
+        MediaStoreHelper.queryAudio(
+            context,
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             trackMediaProjection,
             MediaStore.Audio.Media._ID + " =?",
             selectionArgs,
             null
-        )?.use { cursor ->
-
-            if (cursor.moveToFirst()) {
+        ) { cursor ->
+            if (musicItem == null && cursor.moveToFirst()) {
                 val iDColumn = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
                 val titleColumn = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
                 val albumIdColumn = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
@@ -705,7 +732,6 @@ object TracksManager {
                     songNumber
                 )
             }
-
         }
 
         return musicItem

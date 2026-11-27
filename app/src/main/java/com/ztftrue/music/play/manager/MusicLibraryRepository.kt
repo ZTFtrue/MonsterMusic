@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import com.ztftrue.music.play.PlayUtils
 import com.ztftrue.music.sqlData.MusicDatabase
@@ -125,22 +126,26 @@ class MusicLibraryRepository(private val context: Context) {
     }
 
     private fun loadSongsAndFolders() {
-        val sortData = db.SortFiledDao().findSortByType(PlayListType.Songs.name)
+        try {
+            val sortData = db.SortFiledDao().findSortByType(PlayListType.Songs.name)
 //        val folders: List<StorageFolder> = db.StorageFolderDao().findAllByType(TRACKS_TYPE)
 //        folders.forEach { it.uri }
-        // 调用工具类填充 foldersLinkedHashMap, tracksLinkedHashMap, allTracksLinkedHashMap
-        TracksManager.getFolderList(
-            context,
-            foldersLinkedHashMap,
-            tracksLinkedHashMap,
-            "${sortData?.filed ?: ""} ${sortData?.method ?: ""}".trim(),
-            allTracksLinkedHashMap,
-            foldersListTracksHashMap
-        )
-        val folderSortData = db.SortFiledDao().findSortByType(PlayUtils.ListTypeTracks.FoldersTracks)
-        val folderSortOrder = "${folderSortData?.filed ?: ""} ${folderSortData?.method ?: ""}".trim()
-        foldersListTracksHashMap.forEach { (_, fTracks) ->
-            SortUtils.sortTracksMap(fTracks, folderSortOrder)
+            // 调用工具类填充 foldersLinkedHashMap, tracksLinkedHashMap, allTracksLinkedHashMap
+            TracksManager.getFolderList(
+                context,
+                foldersLinkedHashMap,
+                tracksLinkedHashMap,
+                "${sortData?.filed ?: ""} ${sortData?.method ?: ""}".trim(),
+                allTracksLinkedHashMap,
+                foldersListTracksHashMap
+            )
+            val folderSortData = db.SortFiledDao().findSortByType(PlayUtils.ListTypeTracks.FoldersTracks)
+            val folderSortOrder = "${folderSortData?.filed ?: ""} ${folderSortData?.method ?: ""}".trim()
+            foldersListTracksHashMap.forEach { (_, fTracks) ->
+                SortUtils.sortTracksMap(fTracks, folderSortOrder)
+            }
+        } catch (e: Exception) {
+            Log.e("MusicLibraryRepository", "Error loading songs and folders", e)
         }
     }
 
@@ -529,24 +534,23 @@ class MusicLibraryRepository(private val context: Context) {
         )
 
         if (SharedPreferencesUtils.getVideoSupportEnable(context)) {
-            try {
-                context.contentResolver.query(
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                    arrayOf(MediaStore.Video.Media._ID),
-                    MediaStore.Video.Media.BUCKET_ID + "=?",
-                    arrayOf(id.toString()),
-                    null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val idCol = cursor.getColumnIndex(MediaStore.Video.Media._ID)
-                        do {
-                            val rawVideoId = cursor.getLong(idCol)
-                            val musicId = -(rawVideoId + 1L)
-                            allTracksLinkedHashMap[musicId]?.let { listT.add(it) }
-                        } while (cursor.moveToNext())
-                    }
+            MediaStoreHelper.queryVideo(
+                context,
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Video.Media._ID),
+                MediaStore.Video.Media.BUCKET_ID + "=?",
+                arrayOf(id.toString()),
+                null
+            ) { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idCol = cursor.getColumnIndex(MediaStore.Video.Media._ID)
+                    do {
+                        val rawVideoId = cursor.getLong(idCol)
+                        val musicId = -(rawVideoId + 1L)
+                        allTracksLinkedHashMap[musicId]?.let { listT.add(it) }
+                    } while (cursor.moveToNext())
                 }
-            } catch (_: Exception) {}
+            }
         }
         SortUtils.sortTracks(listT, sortOrder)
 

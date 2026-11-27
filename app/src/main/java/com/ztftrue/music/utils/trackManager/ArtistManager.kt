@@ -2,6 +2,7 @@ package com.ztftrue.music.utils.trackManager
 
 import android.content.ContentResolver
 import android.content.Context
+import android.database.Cursor
 import android.provider.MediaStore
 import com.ztftrue.music.utils.SortUtils
 import com.ztftrue.music.utils.model.ArtistList
@@ -15,20 +16,21 @@ object ArtistManager {
         val sortOrder = "${MediaStore.Audio.Artists.ARTIST} ASC"
         val selection = "${MediaStore.Audio.Artists.ARTIST} = ?"
         val selectionArgs = arrayOf(artistName)
-        val contentResolver: ContentResolver = context.contentResolver
-        contentResolver.query(
+        var resultId: Long? = null
+        MediaStoreHelper.queryArtists(
+            context,
             MediaStore.Audio.Artists.EXTERNAL_CONTENT_URI,
             projection,
             selection,
             selectionArgs,
             sortOrder
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
+        ) { cursor ->
+            if (resultId == null && cursor.moveToFirst()) {
                 val artistIdIndex = cursor.getColumnIndex(MediaStore.Audio.Artists._ID)
-                return cursor.getLong(artistIdIndex)
+                resultId = cursor.getLong(artistIdIndex)
             }
         }
-        return null
+        return resultId
     }
 
     fun searchArtistByName(context: Context, artistName: String): ArrayList<ArtistList> {
@@ -42,14 +44,14 @@ object ArtistManager {
 
         val selection = "${MediaStore.Audio.Artists.ARTIST} LIKE ?"
         val selectionArgs = arrayOf("%$artistName%")
-        val contentResolver: ContentResolver = context.contentResolver
-        contentResolver.query(
+        MediaStoreHelper.queryArtists(
+            context,
             MediaStore.Audio.Artists.EXTERNAL_CONTENT_URI,
             projection,
             selection,
             selectionArgs,
             null
-        )?.use { cursor ->
+        ) { cursor ->
             if (cursor.moveToFirst()) {
                 val iDColumn = cursor.getColumnIndex(MediaStore.Audio.Artists._ID)
                 val artistColumn = cursor.getColumnIndex(MediaStore.Audio.Artists.ARTIST)
@@ -87,15 +89,15 @@ object ArtistManager {
             MediaStore.Audio.Artists.NUMBER_OF_ALBUMS,
             MediaStore.Audio.Artists.NUMBER_OF_TRACKS,
         )
-        val musicResolver = context.contentResolver
         val playList = LinkedHashMap<Long, ArtistList>()
-        musicResolver.query(
+        MediaStoreHelper.queryArtists(
+            context,
             MediaStore.Audio.Artists.EXTERNAL_CONTENT_URI,
             playListProjection,
             null,
             null,
             sortOrder1.ifBlank { null }
-        )?.use { cursor ->
+        ) { cursor ->
             if (cursor.moveToFirst()) {
                 val iDColumn = cursor.getColumnIndex(MediaStore.Audio.Artists._ID)
                 val artistColumn = cursor.getColumnIndex(MediaStore.Audio.Artists.ARTIST)

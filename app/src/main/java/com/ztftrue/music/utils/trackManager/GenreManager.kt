@@ -23,13 +23,13 @@ object GenreManager {
 
         val playList = LinkedHashMap<Long, GenresList>()
         try {
-            musicResolver.query(
-                MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI,
-                playListProjection,
-                null,
-                null,
-                sortOrder
-            )?.use { cursor ->
+            MediaStoreHelper.queryGenres(
+                context = context,
+                projection = playListProjection,
+                selection = null,
+                selectionArgs = null,
+                sortOrder = sortOrder
+            ) { cursor ->
                 if (cursor.moveToFirst()) {
                     val iDColumn = cursor.getColumnIndex(MediaStore.Audio.Genres._ID)
                     val nameColumn = cursor.getColumnIndex(MediaStore.Audio.Genres.NAME)

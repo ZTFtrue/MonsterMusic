@@ -232,17 +232,22 @@ class MainActivity : ComponentActivity() {
                 if (result.data != null) {
                     val selectedFileUri: Uri? = result.data?.data
                     if (selectedFileUri != null) {
-                        val name = this@MainActivity.contentResolver.query(
-                            selectedFileUri,
-                            null,
-                            null,
-                            null,
+                        val name = try {
+                            this@MainActivity.contentResolver.query(
+                                selectedFileUri,
+                                null,
+                                null,
+                                null,
+                                null
+                            )?.use { cursor ->
+                                if (cursor.moveToFirst()) {
+                                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                    if (nameIndex != -1) cursor.getString(nameIndex) else null
+                                } else null
+                            }
+                        } catch (e: Exception) {
+                            Log.w("MainActivity", "Failed to query selectedFileUri: $selectedFileUri", e)
                             null
-                        )?.use { cursor ->
-                            if (cursor.moveToFirst()) {
-                                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                                if (nameIndex != -1) cursor.getString(nameIndex) else null
-                            } else null
                         } ?: return@registerForActivityResult
                         val ext = when {
                             name.lowercase().endsWith(".lrc") -> "lrc"

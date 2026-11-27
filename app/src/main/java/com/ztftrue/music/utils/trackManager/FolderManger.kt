@@ -10,7 +10,7 @@ import java.io.File
 
 object FolderManger {
     fun getMusicFolders(context: Context): HashMap<Long, FolderList> {
-        val contentResolver: ContentResolver = context.contentResolver
+        val musicFolders: HashMap<Long, FolderList> = HashMap()
         val musicUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(
             MediaStore.Audio.Media.BUCKET_ID,
@@ -19,18 +19,17 @@ object FolderManger {
             MediaStore.Audio.Media.RELATIVE_PATH
         )
 
-        contentResolver.query(musicUri, projection, null, null, null)?.use { cursor ->
+        MediaStoreHelper.queryAudio(context, musicUri, projection, null, null, null) { cursor ->
             if (cursor.moveToFirst()) {
-                val musicFolders: HashMap<Long, FolderList> = HashMap()
+                val bucketIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.BUCKET_ID)
+                val bucketNameCol = cursor.getColumnIndex(MediaStore.Audio.Media.BUCKET_DISPLAY_NAME)
+                val tracksNumberCol = cursor.getColumnIndex(MediaStore.Audio.Media.NUM_TRACKS)
+                val relativePathCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
                 do {
-                    val bucketId =
-                        cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.BUCKET_ID))
-                    val bucketName =
-                        cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.BUCKET_DISPLAY_NAME))
-                    val tracksNumber =
-                        cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.NUM_TRACKS))
-                    val relativePath =
-                        cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH))
+                    val bucketId = if (bucketIdCol != -1) cursor.getLong(bucketIdCol) else 0L
+                    val bucketName = if (bucketNameCol != -1) cursor.getString(bucketNameCol) else "/"
+                    val tracksNumber = if (tracksNumberCol != -1) cursor.getInt(tracksNumberCol) else 0
+                    val relativePath = if (relativePathCol != -1) cursor.getString(relativePathCol) else "/"
                     musicFolders.putIfAbsent(
                         bucketId,
                         FolderList(
@@ -43,10 +42,9 @@ object FolderManger {
                         )
                     )
                 } while (cursor.moveToNext())
-                return musicFolders
             }
         }
-        return HashMap()
+        return musicFolders
     }
 
 
