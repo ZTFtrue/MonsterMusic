@@ -94,6 +94,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -358,7 +359,9 @@ class MainActivity : ComponentActivity() {
                             musicViewModel.getDb(this@MainActivity).StorageFolderDao().insert(
                                 StorageFolder(null, treeUri.toString(), TRACKS_TYPE)
                             )
-                            musicViewModel.refreshAllTracks(this@MainActivity)
+                            withContext(Dispatchers.Main) {
+                                musicViewModel.refreshAllTracks(this@MainActivity)
+                            }
                         }
                     }
                 }

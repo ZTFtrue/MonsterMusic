@@ -1913,17 +1913,21 @@ class MusicViewModel : ViewModel() {
                 blacklistFolders.add(folder)
             }
             refreshAllTracks(context)
-            Toast.makeText(
-                context,
-                context.getString(R.string.folder_added_to_blacklist, folder.name),
-                Toast.LENGTH_SHORT
-            ).show()
+            viewModelScope.launch(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.folder_added_to_blacklist, folder.name),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         } else {
-            Toast.makeText(
-                context,
-                context.getString(R.string.folder_already_added),
-                Toast.LENGTH_SHORT
-            ).show()
+            viewModelScope.launch(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.folder_already_added),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 
@@ -1991,7 +1995,9 @@ class MusicViewModel : ViewModel() {
     fun refreshAllTracks(context: Context) {
         if (isRefreshing.value) return
         isRefreshing.value = true
-        Toast.makeText(context, context.getString(R.string.refreshing_tracks), Toast.LENGTH_SHORT).show()
+        viewModelScope.launch(Dispatchers.Main) {
+            Toast.makeText(context, context.getString(R.string.refreshing_tracks), Toast.LENGTH_SHORT).show()
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val pathsToScan = mutableListOf<String>()
