@@ -20,8 +20,8 @@ android {
         applicationId = "com.ztftrue.music"
         minSdk = 30
         targetSdk = 37
-        versionCode = 86
-        versionName = "0.1.86"
+        versionCode = 87
+        versionName = "0.1.87"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
