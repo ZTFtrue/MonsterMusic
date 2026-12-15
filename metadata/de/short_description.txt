@@ -1,1 +1,1 @@
-Lokaler Musikplayer mit nativer DSP-Engine, Studioeffekten, Visualizer & Songtexten
+Lokaler Musikplayer mit nativer DSP-Engine, Effekten, Visualizer & Songtexten
