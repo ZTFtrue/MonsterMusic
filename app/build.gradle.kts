@@ -187,9 +187,9 @@ ksp {
 dependencies {
 
     implementation("androidx.core:core-ktx:1.19.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.activity:activity-compose:1.13.0")
 
     implementation("androidx.activity:activity-ktx:1.13.0")
@@ -205,7 +205,6 @@ dependencies {
 
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
-    androidTestImplementation(composeBom)
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -220,10 +219,10 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout-compose:1.1.2")
 
     // load image
-    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
-    implementation("io.coil-kt.coil3:coil:3.6.3")
-    implementation("io.coil-kt.coil3:coil-gif:3.6.3")
-    implementation("io.coil-kt.coil3:coil-svg:3.6.3")
+    implementation("io.coil-kt.coil3:coil-compose:3.7.0")
+    implementation("io.coil-kt.coil3:coil:3.7.0")
+    implementation("io.coil-kt.coil3:coil-gif:3.7.0")
+    implementation("io.coil-kt.coil3:coil-svg:3.7.0")
 
     implementation("androidx.browser:browser:1.10.0")
 
@@ -237,11 +236,11 @@ dependencies {
 
     implementation("androidx.collection:collection-ktx:1.7.0")
     implementation("androidx.fragment:fragment-ktx:1.9.1")
-    implementation("androidx.palette:palette-ktx:1.0.0")
+    implementation("androidx.palette:palette-ktx:1.1.0")
 
     // https://mvnrepository.com/artifact/org.apache.commons/commons-math3
     implementation("org.apache.commons:commons-math3:3.6.1")
-    implementation("com.google.code.gson:gson:2.14.0")
+    implementation("com.google.code.gson:gson:2.15.0")
 
     val roomVersion = "2.8.5"
     implementation("androidx.room:room-runtime:$roomVersion")
@@ -256,14 +255,14 @@ dependencies {
 
 
     // Core Navigation 3 libraries
-    implementation("androidx.navigation3:navigation3-runtime:1.2.0")
-    implementation("androidx.navigation3:navigation3-ui:1.2.0")
+    implementation("androidx.navigation3:navigation3-runtime:1.2.2")
+    implementation("androidx.navigation3:navigation3-ui:1.2.2")
     // Optional add-on libraries,Navigation 3
-    implementation("androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.1")
     implementation("androidx.compose.material3.adaptive:adaptive:1.3.0")
     implementation("androidx.compose.material3.adaptive:adaptive-layout:1.3.0")
     implementation("androidx.compose.material3.adaptive:adaptive-navigation:1.3.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-core:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-core:1.13.0")
 
 //    debugImplementation ("com.squareup.leakcanary:leakcanary-android:2.14")
 }

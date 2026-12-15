@@ -68,6 +68,14 @@ Or download the latest APK directly from the **[Releases Section](https://github
 - **Dual Coarse & Fine Sliders**: Coarse steps (0.1x) and ultra-fine adjustments (0.01x) for playback speed (0.25x – 3.0x).
 - **Pitch Shifting**: Independent pitch adjustment with high-fidelity time stretching.
 
+### 🎹 MIDI & Custom SoundFont (.sf2) Playback
+- **Built-in Native MIDI Synthesizer**: Play `.mid` and `.midi` files out of the box through the native C polyphonic synthesizer.
+- **Custom SoundFont Support**: Load your favorite `.sf2` SoundFont files in Settings for studio-grade instrument rendering, with full support for seeking, equalizer, and DSP effects.
+
+### 📂 Flexible Playlist & Cover Management
+- **Dual Playlist Storage**: Choose between system MediaStore `.m3u` files or App Internal Storage (zero scoped-storage permission prompts), with one-tap **Export to M3U**.
+- **Customizable Default Cover**: Replace the built-in default cover art with any image, while preserving system default theming when using the built-in cover.
+
 ### 📜 Interactive Synchronized Lyrics
 - **Smooth Auto-Scroll**: Active lyric lines automatically smoothly center in the view.
 - **Drag-to-Seek Navigation**: Seek directly to any point in the song by dragging along lyric timestamps.
@@ -105,6 +113,7 @@ Or download the latest APK directly from the **[Releases Section](https://github
 <div align="center">
   <img alt="Now Playing" src="./Picture/cover.jpg" width="200px"/>
   <img alt="Equalizer & Filter Type" src="./Picture/equalizer.jpg" width="200px"/>
+  <img alt="Studio Effects" src="./Picture/effect.jpg" width="200px"/>
   <img alt="Matrix Visualizer" src="./Picture/matrix.gif" width="200px"/>
   <img alt="Synced Lyrics" src="./Picture/lyrics.png" width="200px"/>
 </div>
