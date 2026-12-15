@@ -121,7 +121,8 @@ enum class OperateType {
     ClearQueue,
     SaveQueueToPlayList,
     IgnoreFolder,
-    SaveProcessedAudio
+    SaveProcessedAudio,
+    ExportToM3u
 }
 
 enum class ScrollDirectionType {

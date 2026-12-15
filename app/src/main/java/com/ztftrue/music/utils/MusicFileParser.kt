@@ -331,10 +331,6 @@ object MusicFileParser {
         "audio/amr-wb",
         "audio/3gpp",
         "audio/3gpp2",
-        "audio/midi",
-        "audio/mid",
-        "audio/x-midi",
-        "audio/sp-midi",
         "audio/basic",
         "audio/qcelp",
         "audio/evrc"
@@ -346,8 +342,6 @@ object MusicFileParser {
         "3gp",
         "3gpp",
         "3g2",
-        "mid",
-        "midi",
         "m4r"
     )
 

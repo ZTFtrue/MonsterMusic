@@ -98,6 +98,10 @@ import com.ztftrue.music.utils.model.ListBase
 import com.ztftrue.music.utils.model.MusicPlayList
 import com.ztftrue.music.utils.trackManager.PlaylistManager
 import com.ztftrue.music.utils.trackManager.SongsUtils
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 
 /**
@@ -318,6 +322,27 @@ fun TracksListPage(
 
                             OperateType.RenamePlayList -> {
                                 showRenameDialog = true
+                            }
+
+                            OperateType.ExportToM3u -> {
+                                musicViewModel.viewModelScope.launch(Dispatchers.IO) {
+                                    val uri = PlaylistManager.exportPlaylistToM3u(
+                                        context,
+                                        anyListBase.id,
+                                        anyListBase.name
+                                    )
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(
+                                            context,
+                                            if (uri != null) {
+                                                context.getString(R.string.export_m3u_success, anyListBase.name)
+                                            } else {
+                                                context.getString(R.string.export_m3u_failed)
+                                            },
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
                             }
 
                             else -> {
@@ -601,7 +626,8 @@ fun TracksListPage(
                                         val albumList = musicPlayList.value as AlbumList
                                         val albumCoverModel by produceState(
                                             initialValue = musicViewModel.getCustomCoverModel(), // 初始显示默认封面
-                                            key1 = albumList.id
+                                            key1 = albumList.id,
+                                            key2 = musicViewModel.customMusicCover.value
                                         ) {
                                             value =
                                                 musicViewModel.getAlbumCover(albumList.id, context)

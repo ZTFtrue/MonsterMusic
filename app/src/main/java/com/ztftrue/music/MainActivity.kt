@@ -642,6 +642,9 @@ class MainActivity : ComponentActivity() {
         musicViewModel.customMusicCover.value = customMusicCoverPath?.takeIf {
             File(it).exists()
         } ?: R.drawable.songs_thumbnail_cover
+        musicViewModel.soundFontPath.value = SharedPreferencesUtils.getSoundFontPath(this@MainActivity)?.takeIf {
+            File(it).exists()
+        }
         musicViewModel.folderViewShowPath.value = SharedPreferencesUtils.getShowFolderPath(
             this@MainActivity
         )

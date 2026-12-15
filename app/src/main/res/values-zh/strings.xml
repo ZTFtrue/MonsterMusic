@@ -93,6 +93,7 @@
     <string name="theme_light">亮</string>
     <string name="theme_dark">暗</string>
     <string name="theme_follow_music_cover">跟随音乐封面</string>
+    <string name="theme_follow_music_cover_hint">使用内置默认封面时，将应用系统默认主题色。</string>
     <string name="theme_material_you">Material You</string>
     <string name="enter_minutes">输入分钟数</string>
     <string name="title">标题</string>
@@ -356,4 +357,20 @@
     <string name="bit_perfect_volume_notice">Bit-Perfect 模式下系统音量控制已旁路，请通过 DAC/耳放硬件旋钮调节音量。</string>
     <string name="bit_perfect_not_supported">当前音频格式 (%1$s) 未受 DAC 原生支持，已回退至系统混音输出。</string>
     <string name="bit_perfect_status_title">USB DAC 状态</string>
+    <string name="playlist_storage_mode">歌单存储方式</string>
+    <string name="playlist_storage_m3u">M3U 文件 (系统媒体库)</string>
+    <string name="playlist_storage_internal">应用内部存储</string>
+    <string name="playlist_storage_desc">选择使用系统 M3U 文件或由应用内部目录管理（无需系统权限弹窗，支持导出为 M3U）</string>
+    <string name="export_to_m3u">导出到 M3U</string>
+    <string name="export_m3u_success">已导出至 Music/%1$s.m3u</string>
+    <string name="export_m3u_failed">导出 M3U 失败</string>
+    <string name="first_scan_setup_tips">提示：\n• 您可以在设置中修改默认封面。\n• 默认歌曲列表以 .m3u 格式保存在 Music 目录下，请勿轻易删除，也可在设置中更改歌单存储方式。</string>
+    <string name="midi_soundfont">MIDI 音色库 (SoundFont .sf2)</string>
+    <string name="midi_soundfont_default">内置默认合成器</string>
+    <string name="midi_soundfont_desc">设置自定义 .sf2 音色库以播放 MIDI 音乐</string>
+    <string name="select_soundfont">选择 SoundFont (.sf2)</string>
+    <string name="restore_default_soundfont">恢复默认合成器</string>
+    <string name="soundfont_invalid_file">无效的 SoundFont (.sf2) 文件</string>
+    <string name="soundfont_saved">音色库已加载</string>
+    <string name="default_soundfont_restored">已恢复内置 MIDI 合成器</string>
 </resources>

@@ -592,4 +592,33 @@ object SharedPreferencesUtils {
         return context.getSharedPreferences("play_config", Context.MODE_PRIVATE)
             .getBoolean("bit_perfect_usb_enable", false)
     }
+
+    const val PLAYLIST_STORAGE_M3U = 0
+    const val PLAYLIST_STORAGE_INTERNAL = 1
+
+    fun savePlaylistStorageMode(context: Context, mode: Int) {
+        context.getSharedPreferences("playlist_config", Context.MODE_PRIVATE).edit {
+            putInt("storage_mode", mode)
+        }
+    }
+
+    fun getPlaylistStorageMode(context: Context): Int {
+        return context.getSharedPreferences("playlist_config", Context.MODE_PRIVATE)
+            .getInt("storage_mode", PLAYLIST_STORAGE_M3U)
+    }
+
+    fun saveSoundFontPath(context: Context, path: String?) {
+        context.getSharedPreferences("play_config", Context.MODE_PRIVATE).edit {
+            if (path.isNullOrBlank()) {
+                remove("soundfont_path")
+            } else {
+                putString("soundfont_path", path)
+            }
+        }
+    }
+
+    fun getSoundFontPath(context: Context): String? {
+        return context.getSharedPreferences("play_config", Context.MODE_PRIVATE)
+            .getString("soundfont_path", null)
+    }
 }

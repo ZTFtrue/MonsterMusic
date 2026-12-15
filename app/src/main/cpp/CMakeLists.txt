@@ -8,6 +8,8 @@ add_library(monster_audio SHARED
     effects_dsp.c
     biquad_jni.c
     ffmpeg_fix.c
+    midi_synth.c
+    midi_jni.c
 )
 
 target_compile_options(monster_audio PRIVATE -O3 -ffast-math -fno-finite-math-only)

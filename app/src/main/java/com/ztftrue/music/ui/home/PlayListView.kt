@@ -1,6 +1,7 @@
 package com.ztftrue.music.ui.home
 
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.session.LibraryResult
 import com.google.common.collect.ImmutableList
@@ -69,6 +71,9 @@ import com.ztftrue.music.utils.Utils.operateDialogDeal
 import com.ztftrue.music.utils.model.MusicPlayList
 import com.ztftrue.music.utils.trackManager.PlaylistManager
 import com.ztftrue.music.utils.trackManager.SongsUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 
 @Composable
@@ -186,6 +191,23 @@ fun PlayListItemView(
                             )
                         ) {
                             musicViewModel.scanAndRefreshPlaylist(context, item.path)
+                        }
+                    }
+
+                    OperateType.ExportToM3u -> {
+                        musicViewModel.viewModelScope.launch(Dispatchers.IO) {
+                            val uri = PlaylistManager.exportPlaylistToM3u(context, item.id, item.name)
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(
+                                    context,
+                                    if (uri != null) {
+                                        context.getString(R.string.export_m3u_success, item.name)
+                                    } else {
+                                        context.getString(R.string.export_m3u_failed)
+                                    },
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         }
                     }
 
@@ -321,6 +343,7 @@ fun PlayListOperateDialog(
     })
 
     val color = MaterialTheme.colorScheme.onBackground
+    val context = LocalContext.current
 
 
     Dialog(
@@ -501,6 +524,32 @@ fun PlayListOperateDialog(
                                 modifier = Modifier.padding(start = 10.dp),
                                 color = MaterialTheme.colorScheme.onBackground
                             )
+                        }
+                        if (PlaylistManager.isInternalPlaylist(context, playList.path)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .padding(0.dp)
+                                    .drawBehind {
+                                        drawLine(
+                                            color = color,
+                                            start = Offset(0f, size.height - 1.dp.toPx()),
+                                            end = Offset(size.width, size.height - 1.dp.toPx()),
+                                            strokeWidth = 1.dp.toPx()
+                                        )
+                                    }
+                                    .clickable {
+                                        onDismiss(OperateType.ExportToM3u)
+                                    },
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.export_to_m3u),
+                                    modifier = Modifier.padding(start = 10.dp),
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
                         }
                     }
                 }

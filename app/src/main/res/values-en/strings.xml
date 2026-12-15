@@ -93,6 +93,7 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_follow_music_cover">Follow Music Cover</string>
+    <string name="theme_follow_music_cover_hint">Built-in default cover uses the system default theme color.</string>
     <string name="theme_material_you">Material You</string>
     <string name="enter_minutes">Enter minutes</string>
     <string name="title_">Title</string>
@@ -346,4 +347,20 @@
     <string name="about_item_coil">Coil (Image Loading)</string>
     <string name="about_item_room">Room (Database)</string>
     <string name="about_item_cookbook">RBJ Audio EQ Cookbook</string>
+    <string name="playlist_storage_mode">Playlist Storage</string>
+    <string name="playlist_storage_m3u">M3U Files (MediaStore)</string>
+    <string name="playlist_storage_internal">App Internal Storage</string>
+    <string name="playlist_storage_desc">Choose between system M3U files or app internal storage (no permission prompts)</string>
+    <string name="export_to_m3u">Export to M3U</string>
+    <string name="export_m3u_success">Exported to Music/%1$s.m3u</string>
+    <string name="export_m3u_failed">Failed to export M3U</string>
+    <string name="first_scan_setup_tips">Tips:\n• You can customize the default cover in Settings.\n• Playlists are saved as .m3u files in the Music folder by default—please avoid deleting them accidentally. You can also change the playlist storage mode in Settings.</string>
+    <string name="midi_soundfont">MIDI SoundFont (.sf2)</string>
+    <string name="midi_soundfont_default">Built-in Default Synth</string>
+    <string name="midi_soundfont_desc">Set a custom .sf2 SoundFont file for MIDI playback</string>
+    <string name="select_soundfont">Select SoundFont (.sf2)</string>
+    <string name="restore_default_soundfont">Restore Default Synth</string>
+    <string name="soundfont_invalid_file">Invalid SoundFont (.sf2) file</string>
+    <string name="soundfont_saved">SoundFont loaded successfully</string>
+    <string name="default_soundfont_restored">Restored built-in MIDI synthesizer</string>
 </resources>

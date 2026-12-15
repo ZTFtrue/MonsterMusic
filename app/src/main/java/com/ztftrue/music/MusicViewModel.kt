@@ -200,6 +200,7 @@ class MusicViewModel : ViewModel() {
     var visualizationMode = mutableStateOf("Matrix")
     var showMusicCover = mutableStateOf(false)
     var customMusicCover = mutableStateOf<Any>(R.drawable.songs_thumbnail_cover)
+    var soundFontPath = mutableStateOf<String?>(null)
 
     // 当前播放的列表，应该换数据结构存储，每个列表设置变量 播放状态，album和 genres 也是，艺术家跳转到 album， 然后在下一步处理
     // 每次播放仅设置当前列表的状态
@@ -1661,7 +1662,7 @@ class MusicViewModel : ViewModel() {
                     folder.mkdirs()
                 }
                 val coverPath = File(folder, "$id.jpg")
-                if (coverPath.exists()) {
+                if (coverPath.exists() && coverPath.length() > 0L) {
                     Log.d("AlbumCover", "Loaded from cache: ${coverPath.path}")
                     return@withContext coverPath.path
                 }
@@ -1672,8 +1673,12 @@ class MusicViewModel : ViewModel() {
                     )
                     context.contentResolver.openInputStream(albumUri)?.use { s ->
                         Files.copy(s, coverPath.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                        Log.d("AlbumCover", "Loaded from MediaStore: ${coverPath.path}")
-                        return@withContext coverPath.path
+                        if (coverPath.exists() && coverPath.length() > 0L) {
+                            Log.d("AlbumCover", "Loaded from MediaStore: ${coverPath.path}")
+                            return@withContext coverPath.path
+                        } else {
+                            coverPath.delete()
+                        }
                     }
                 } catch (e: Exception) {
                     Log.e(
@@ -1692,9 +1697,9 @@ class MusicViewModel : ViewModel() {
                     return@withContext defaultCoverResId
                 } else if (defaultCoverResId is String) {
                     val sourceFile = File(defaultCoverResId)
-                    if (sourceFile.exists()) {
+                    if (sourceFile.exists() && sourceFile.length() > 0L) {
 //                        sourceFile.copyTo(coverPath, true)
-                        return@withContext defaultCoverResId
+                        return@withContext sourceFile
                     }
 //                    Files.copy(sourceFile.toPath(), coverPath.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 }
@@ -1776,6 +1781,31 @@ class MusicViewModel : ViewModel() {
     }
 
     fun scanAndRefreshPlaylist(context: Context, playListPath: String) {
+        if (com.ztftrue.music.utils.trackManager.PlaylistManager.isInternalPlaylist(context, playListPath)) {
+            viewModelScope.launch(Dispatchers.Main) {
+                val futureResult: ListenableFuture<SessionResult>? =
+                    browser?.sendCustomCommand(
+                        MediaCommands.COMMAND_PlAY_LIST_CHANGE,
+                        Bundle().apply {
+                            putString(
+                                CustomMetadataKeys.KEY_PATH,
+                                playListPath
+                            )
+                        },
+                    )
+                futureResult?.addListener({
+                    try {
+                        val sessionResult = futureResult.get()
+                        if (sessionResult.resultCode == SessionResult.RESULT_SUCCESS) {
+                            refreshPlayList.value = !refreshPlayList.value
+                        }
+                    } catch (e: Exception) {
+                        Log.e("Client", "Failed to refresh internal playlist", e)
+                    }
+                }, ContextCompat.getMainExecutor(context))
+            }
+            return
+        }
         viewModelScope.launch {
             MediaScannerConnection.scanFile(
                 context,
@@ -1815,9 +1845,97 @@ class MusicViewModel : ViewModel() {
     }
 
 
+    fun setSoundFont(context: Context, uri: Uri) {
+        val appContext = context.applicationContext
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val fileName = try {
+                    Utils.getFileNameFromUri(context, uri)
+                } catch (_: Exception) {
+                    null
+                }?.takeIf { it.isNotBlank() } ?: "custom.sf2"
+
+                val folder = File(appContext.filesDir, "soundfont")
+                if (!folder.exists()) {
+                    folder.mkdirs()
+                }
+                val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val targetFile = File(folder, if (safeName.endsWith(".sf2", ignoreCase = true)) safeName else "$safeName.sf2")
+                val tempFile = File(folder, "temp_sf2_${System.currentTimeMillis()}.sf2")
+
+                val inputStream = try {
+                    context.contentResolver.openInputStream(uri)
+                } catch (_: Exception) {
+                    appContext.contentResolver.openInputStream(uri)
+                } ?: throw IllegalStateException("Cannot open SoundFont URI")
+
+                inputStream.use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+
+                // Validate RIFF + sfbk header
+                val header = ByteArray(12)
+                val valid = tempFile.exists() && tempFile.length() >= 12 &&
+                    tempFile.inputStream().use { it.read(header) == 12 } &&
+                    header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() &&
+                    header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte() &&
+                    header[8] == 's'.code.toByte() && header[9] == 'f'.code.toByte() &&
+                    header[10] == 'b'.code.toByte() && header[11] == 'k'.code.toByte()
+
+                if (!valid) {
+                    tempFile.delete()
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(appContext, R.string.soundfont_invalid_file, Toast.LENGTH_SHORT).show()
+                    }
+                    return@launch
+                }
+
+                folder.listFiles()?.forEach { f ->
+                    if (f.isFile && f.absolutePath != tempFile.absolutePath) {
+                        f.delete()
+                    }
+                }
+                if (targetFile.exists()) targetFile.delete()
+                if (!tempFile.renameTo(targetFile)) {
+                    tempFile.copyTo(targetFile, overwrite = true)
+                    tempFile.delete()
+                }
+
+                SharedPreferencesUtils.saveSoundFontPath(appContext, targetFile.absolutePath)
+                withContext(Dispatchers.Main) {
+                    soundFontPath.value = targetFile.absolutePath
+                    Toast.makeText(appContext, R.string.soundfont_saved, Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Log.e("MusicViewModel", "Failed to set SoundFont", e)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(appContext, "Failed: ${e.message ?: "Unknown error"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    fun resetSoundFont(context: Context) {
+        val appContext = context.applicationContext
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                File(appContext.filesDir, "soundfont").listFiles()?.forEach { it.delete() }
+                SharedPreferencesUtils.saveSoundFontPath(appContext, null)
+                withContext(Dispatchers.Main) {
+                    soundFontPath.value = null
+                    Toast.makeText(appContext, R.string.default_soundfont_restored, Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Log.e("MusicViewModel", "Failed to reset SoundFont", e)
+            }
+        }
+    }
+
     fun isMusicFile(fileName: String?): Boolean {
         if (fileName == null) return false
-        val extensions = listOf("mp3", "flac", "m4a", "wav", "ogg", "aac")
+        val extensions = listOf("mp3", "flac", "m4a", "wav", "ogg", "aac", "mid", "midi")
         if (extensions.any { fileName.endsWith(it, ignoreCase = true) }) return true
         if (videoSupportEnable.value && Utils.isVideoPath(fileName)) return true
         return false

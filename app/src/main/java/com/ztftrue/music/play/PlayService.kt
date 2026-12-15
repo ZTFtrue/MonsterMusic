@@ -38,6 +38,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -275,9 +276,12 @@ class PlayService : MediaLibraryService() {
             Log.w("PlayService", "FFmpeg extension native library not available, decoderMode=$decoderMode")
         }
 
-        val extractorsFactory = DefaultExtractorsFactory()
+        val defaultExtractorsFactory = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
             .setConstantBitrateSeekingAlwaysEnabled(true)
+        val extractorsFactory = ExtractorsFactory {
+            arrayOf(MidiExtractor(this@PlayService), *defaultExtractorsFactory.createExtractors())
+        }
         val mediaSourceFactory = DefaultMediaSourceFactory(this, extractorsFactory)
 
         val trackSelector = DefaultTrackSelector(this, AdaptiveTrackSelection.Factory())

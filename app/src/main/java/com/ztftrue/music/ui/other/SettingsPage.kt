@@ -113,6 +113,7 @@ import com.ztftrue.music.MainActivity
 import com.ztftrue.music.MusicViewModel
 import com.ztftrue.music.PlayMusicWidget
 import com.ztftrue.music.R
+import com.ztftrue.music.utils.trackManager.SongsUtils
 import com.ztftrue.music.sqlData.model.ARTIST_TYPE
 import com.ztftrue.music.sqlData.model.FilterFolder
 import com.ztftrue.music.sqlData.model.LYRICS_TYPE
@@ -161,6 +162,14 @@ fun SettingsPage(
             musicViewModel.setCustomCover(context, uri)
         }
     }
+    val soundFontPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            musicViewModel.setSoundFont(context, uri)
+        }
+    }
+    var showSoundFontDialog by remember { mutableStateOf(false) }
     var durationValue by remember { mutableStateOf("0") }
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -254,6 +263,15 @@ fun SettingsPage(
             musicViewModel = musicViewModel,
             onDismiss = { openDecoderDialog.value = false })
     }
+    if (showSoundFontDialog) {
+        SoundFontDialog(
+            musicViewModel = musicViewModel,
+            onPickSoundFont = {
+                soundFontPickerLauncher.launch(arrayOf("*/*"))
+            },
+            onDismiss = { showSoundFontDialog = false }
+        )
+    }
 
     Scaffold(
         modifier = Modifier.padding(start = 0.dp, top = 0.dp, end = 0.dp, bottom = 10.dp),
@@ -287,9 +305,14 @@ fun SettingsPage(
                     } else {
                         R.string.app_name
                     }
+                    val themeSubtitle = if (selectedIndex == 3) {
+                        "${stringResource(id = selectedText)}\n${stringResource(R.string.theme_follow_music_cover_hint)}"
+                    } else {
+                        stringResource(id = selectedText)
+                    }
                     SettingsItem(
                         title = stringResource(R.string.select_theme),
-                        subtitle = stringResource(id = selectedText),
+                        subtitle = themeSubtitle,
                         onClick = { expanded = !expanded },
                         trailingContent = {
                             Box {
@@ -318,6 +341,13 @@ fun SettingsPage(
                                                     "SelectedTheme",
                                                     Context.MODE_PRIVATE
                                                 ).edit { putInt("SelectedTheme", index) }
+                                                if (index == 3) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        R.string.theme_follow_music_cover_hint,
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
                                             }
                                         )
                                     }
@@ -529,6 +559,49 @@ fun SettingsPage(
                         onClick = { showClearAlbumCache = true }
                     )
                 }
+                item {
+                    var playlistStorageMode by remember {
+                        mutableIntStateOf(SharedPreferencesUtils.getPlaylistStorageMode(context))
+                    }
+                    var playlistStorageExpanded by remember { mutableStateOf(false) }
+                    val storageOptions = listOf(
+                        SharedPreferencesUtils.PLAYLIST_STORAGE_M3U to R.string.playlist_storage_m3u,
+                        SharedPreferencesUtils.PLAYLIST_STORAGE_INTERNAL to R.string.playlist_storage_internal
+                    )
+                    val currentLabel = storageOptions.firstOrNull { it.first == playlistStorageMode }?.second
+                        ?: R.string.playlist_storage_m3u
+                    SettingsItem(
+                        title = stringResource(R.string.playlist_storage_mode),
+                        subtitle = "${stringResource(currentLabel)}\n${stringResource(R.string.playlist_storage_desc)}",
+                        onClick = { playlistStorageExpanded = !playlistStorageExpanded },
+                        trailingContent = {
+                            Box {
+                                DropdownMenu(
+                                    expanded = playlistStorageExpanded,
+                                    onDismissRequest = { playlistStorageExpanded = false },
+                                    modifier = Modifier.background(MaterialTheme.colorScheme.tertiaryContainer)
+                                ) {
+                                    storageOptions.forEach { (mode, labelRes) ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    stringResource(id = labelRes),
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                                )
+                                            },
+                                            onClick = {
+                                                playlistStorageMode = mode
+                                                playlistStorageExpanded = false
+                                                SharedPreferencesUtils.savePlaylistStorageMode(context, mode)
+                                                SongsUtils.refreshPlaylist(musicViewModel)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
 
                 // Section 3: Playback & Audio
                 item {
@@ -571,6 +644,16 @@ fun SettingsPage(
                         title = stringResource(R.string.audio_decoder),
                         subtitle = modeText,
                         onClick = { openDecoderDialog.value = true }
+                    )
+                }
+                item {
+                    val sfPath = musicViewModel.soundFontPath.value
+                    val sfName = sfPath?.substringAfterLast('/')
+                        ?: stringResource(R.string.midi_soundfont_default)
+                    SettingsItem(
+                        title = stringResource(R.string.midi_soundfont),
+                        subtitle = "$sfName\n${stringResource(R.string.midi_soundfont_desc)}",
+                        onClick = { showSoundFontDialog = true }
                     )
                 }
                 item {
@@ -3005,6 +3088,107 @@ fun ReplaceCoverDialog(
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+fun SoundFontDialog(
+    musicViewModel: MusicViewModel,
+    onPickSoundFont: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val sfPath = musicViewModel.soundFontPath.value
+    val isCustom = !sfPath.isNullOrBlank()
+    val currentName = sfPath?.substringAfterLast('/')
+        ?: stringResource(R.string.midi_soundfont_default)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = true,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        ),
+        content = {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = stringResource(R.string.midi_soundfont),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = stringResource(R.string.midi_soundfont_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = currentName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    Button(
+                        onClick = onPickSoundFont,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.select_soundfont),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+
+                    if (isCustom) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                musicViewModel.resetSoundFont(context)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.restore_default_soundfont),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(text = stringResource(R.string.cancel))
                     }
                 }
             }

@@ -342,17 +342,26 @@ class MusicLibraryRepository(private val context: Context) {
         // 容错处理：如果文件路径有问题，可能无法获取 parent
         val parentPath = file.parent ?: return emptyList()
 
-        val contentUri: Uri = ContentUris.withAppendedId(
-            MediaStore.Files.getContentUri("external"), id
-        )
-        val tracks = PlaylistManager.getTracksByPlayListId(
-            context,
-            contentUri,
-            parentPath,
-            allTracksLinkedHashMap,
-            sortData?.filed,
-            sortData?.method
-        )
+        val tracks = if (PlaylistManager.isInternalPlaylist(context, playList.path)) {
+            PlaylistManager.getInternalTracksByPlayListId(
+                playList.path,
+                allTracksLinkedHashMap,
+                sortData?.filed,
+                sortData?.method
+            )
+        } else {
+            val contentUri: Uri = ContentUris.withAppendedId(
+                MediaStore.Files.getContentUri("external"), id
+            )
+            PlaylistManager.getTracksByPlayListId(
+                context,
+                contentUri,
+                parentPath,
+                allTracksLinkedHashMap,
+                sortData?.filed,
+                sortData?.method
+            )
+        }
         playListTracksHashMap[id] = tracks
         return tracks
     }

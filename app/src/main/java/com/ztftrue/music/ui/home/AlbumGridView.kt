@@ -357,9 +357,11 @@ fun AlbumItemView(
         })
     }
 
+    val customCover = musicViewModel.customMusicCover.value
     val albumCoverModel by produceState<Any>(
-        initialValue = R.drawable.songs_thumbnail_cover,
-        key1 = item.id
+        initialValue = musicViewModel.getCustomCoverModel(),
+        key1 = item.id,
+        key2 = customCover
     ) {
         value = musicViewModel.getAlbumCover(item.id, context)
     }

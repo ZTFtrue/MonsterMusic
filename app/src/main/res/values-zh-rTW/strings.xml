@@ -90,6 +90,7 @@
     <string name="theme_light">亮</string>
     <string name="theme_dark">暗</string>
     <string name="theme_follow_music_cover">跟隨音樂封面</string>
+    <string name="theme_follow_music_cover_hint">使用內建預設封面時，將套用系統預設主題色。</string>
     <string name="theme_material_you">Material You</string>
     <string name="enter_minutes">輸入分鐘數</string>
     <string name="title_">標題</string>
@@ -318,4 +319,20 @@
     <string name="about_item_coil">Coil（影像載入庫）</string>
     <string name="about_item_room">Room（本地資料庫）</string>
     <string name="about_item_cookbook">RBJ 音訊等化器設計公式</string>
+    <string name="playlist_storage_mode">歌單儲存方式</string>
+    <string name="playlist_storage_m3u">M3U 檔案 (系統媒體庫)</string>
+    <string name="playlist_storage_internal">應用程式內部儲存</string>
+    <string name="playlist_storage_desc">選擇使用系統 M3U 檔案或由應用程式內部目錄管理（無需系統權限彈窗，支援匯出為 M3U）</string>
+    <string name="export_to_m3u">匯出到 M3U</string>
+    <string name="export_m3u_success">已匯出至 Music/%1$s.m3u</string>
+    <string name="export_m3u_failed">匯出 M3U 失敗</string>
+    <string name="first_scan_setup_tips">提示：\n• 您可以在設定中修改預設封面。\n• 預設歌單以 .m3u 格式儲存在 Music 目錄下，請勿輕易刪除，也可在設定中變更歌單儲存方式。</string>
+    <string name="midi_soundfont">MIDI 音色庫 (SoundFont .sf2)</string>
+    <string name="midi_soundfont_default">內建預設合成器</string>
+    <string name="midi_soundfont_desc">設定自訂 .sf2 音色庫以播放 MIDI 音樂</string>
+    <string name="select_soundfont">選擇 SoundFont (.sf2)</string>
+    <string name="restore_default_soundfont">恢復預設合成器</string>
+    <string name="soundfont_invalid_file">無效的 SoundFont (.sf2) 檔案</string>
+    <string name="soundfont_saved">音色庫已載入</string>
+    <string name="default_soundfont_restored">已恢復內建 MIDI 合成器</string>
 </resources>
