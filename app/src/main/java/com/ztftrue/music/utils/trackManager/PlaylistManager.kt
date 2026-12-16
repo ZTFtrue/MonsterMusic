@@ -97,38 +97,33 @@ object PlaylistManager {
         sortFiled: String?,
         sortMethod: String?
     ): List<MusicPlayList> {
-        if (isInternalMode(context)) {
-            val playList = ArrayList<MusicPlayList>()
-            val trackMapPath = buildTrackPathMap(tracksHashMap)
-            val dir = getInternalPlaylistDir(context)
-            dir.listFiles()?.forEach { file ->
-                if (file.isFile && file.name.endsWith(".json")) {
-                    val data = readInternalPlaylist(file)
-                    if (data != null) {
-                        var count = 0
-                        data.tracks.forEach { rawPath ->
-                            try {
-                                val canonical = File(rawPath.trim()).canonicalPath
-                                if (trackMapPath.containsKey(canonical)) {
-                                    count++
-                                }
-                            } catch (_: Exception) {
+        val playList = ArrayList<MusicPlayList>()
+        val trackMapPath = buildTrackPathMap(tracksHashMap)
+
+        // 1. Load app-internal playlists
+        val dir = getInternalPlaylistDir(context)
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.endsWith(".json")) {
+                val data = readInternalPlaylist(file)
+                if (data != null) {
+                    var count = 0
+                    data.tracks.forEach { rawPath ->
+                        try {
+                            val canonical = File(rawPath.trim()).canonicalPath
+                            if (trackMapPath.containsKey(canonical)) {
+                                count++
                             }
+                        } catch (_: Exception) {
                         }
-                        playList.add(
-                            MusicPlayList(data.name, data.id, file.absolutePath, count)
-                        )
                     }
+                    playList.add(
+                        MusicPlayList(data.name, data.id, file.absolutePath, count)
+                    )
                 }
             }
-            SongsUtils.sortPlayList(playList, sortFiled, sortMethod)
-            playList.forEach {
-                list[it.id] = it
-            }
-            return playList
         }
 
-        val map: HashMap<Long, ArrayList<MusicItem>> = HashMap()
+        // 2. Load external M3U / M3U8 playlists from MediaStore
         val collection =
             MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
         val projection = arrayOf(
@@ -139,7 +134,6 @@ object PlaylistManager {
         val selection = "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.m3u' OR " +
                 "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.m3u8'"
         val selectionArgs = null
-        val playList = ArrayList<MusicPlayList>()
 
         val contentResolver = context.contentResolver
         try {
@@ -160,11 +154,9 @@ object PlaylistManager {
                     val path = it.getString(pathColumn)
                     val file = File(path)
                     if (file.exists()) {
-                        // 获取文件的 Content URI
                         val contentUri: Uri = ContentUris.withAppendedId(
                             MediaStore.Files.getContentUri("external"), id
                         )
-//                        contentResolver.notifyChange(contentUri, null)
                         val tracks =
                             getTracksByPlayListId(
                                 context,
@@ -174,7 +166,6 @@ object PlaylistManager {
                                 sortFiled,
                                 sortMethod
                             )
-                        map[id] = tracks
                         playList.add(
                             MusicPlayList(name.substringBeforeLast("."), id, path, tracks.size)
                         )
@@ -284,10 +275,10 @@ object PlaylistManager {
     ): Uri? {
         if (isInternalMode(context)) {
             val name = playlistName?.takeIf { it.isNotBlank() } ?: "Playlist"
-            var newId = System.currentTimeMillis()
+            var newId = -System.currentTimeMillis()
             var targetFile = getInternalPlaylistFile(context, newId)
             while (targetFile.exists()) {
-                newId++
+                newId--
                 targetFile = getInternalPlaylistFile(context, newId)
             }
             val paths = arrayListOf<String>()
@@ -384,7 +375,7 @@ object PlaylistManager {
             return true
         }
         val internalFile = getInternalPlaylistFile(context, playlistId)
-        if (isInternalMode(context) || internalFile.exists()) {
+        if (internalFile.exists()) {
             val data = readInternalPlaylist(internalFile) ?: return false
             if (removeDuplicate) {
                 val existingSet = data.tracks.toHashSet()
@@ -580,7 +571,7 @@ object PlaylistManager {
             return false
         }
         val internalFile = getInternalPlaylistFile(context, playlistId)
-        if (isInternalMode(context) || internalFile.exists()) {
+        if (internalFile.exists()) {
             val data = readInternalPlaylist(internalFile) ?: return false
             data.name = newName.trim()
             return writeInternalPlaylist(internalFile, data)
@@ -614,8 +605,8 @@ object PlaylistManager {
 
     fun deletePlaylist(context: Context, playlistId: Long): Boolean {
         val internalFile = getInternalPlaylistFile(context, playlistId)
-        if (isInternalMode(context) || internalFile.exists()) {
-            return if (internalFile.exists()) internalFile.delete() else false
+        if (internalFile.exists()) {
+            return internalFile.delete()
         }
         val resolver: ContentResolver = context.contentResolver
         val contentUri: Uri = ContentUris.withAppendedId(
