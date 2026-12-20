@@ -323,3 +323,13 @@ Java_com_ztftrue_music_effects_SoundUtils_downsampleMagnitudesNative(
         (*env)->ReleasePrimitiveArrayCritical(env, magnitudes_array, mag_ptr, JNI_ABORT);
     }
 }
+
+JNIEXPORT void JNICALL
+Java_com_ztftrue_music_effects_EqualizerAudioProcessor_setPreampNative(
+        JNIEnv *env, jobject thiz, jlong handle, jboolean enabled, jfloat gain_db) {
+    (void)env;
+    (void)thiz;
+    if (handle == 0) return;
+    BiquadEqualizer* eq = (BiquadEqualizer*)(intptr_t)handle;
+    biquad_equalizer_set_preamp_params(eq, enabled ? 1 : 0, gain_db);
+}

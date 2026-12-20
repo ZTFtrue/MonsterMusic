@@ -74,6 +74,7 @@ class EqualizerAudioProcessor : AudioProcessor {
         visArray: FloatArray?
     ): Int
     private external fun setEqualizerTypeNative(handle: Long, type: Int)
+    private external fun setPreampNative(handle: Long, enabled: Boolean, gainDb: Float)
     private external fun setBassBoostNative(handle: Long, enabled: Boolean, strength: Float)
     private external fun setVirtualizerNative(handle: Long, enabled: Boolean, strength: Float)
     private external fun setReverbNative(
@@ -143,6 +144,9 @@ class EqualizerAudioProcessor : AudioProcessor {
     private var visualizationAudioActive = false
 
     // Effect states
+    private var preampActive = false
+    private var preampGainDb = 0.0f
+
     private var bassBoostActive = false
     private var bassBoostStrength = 0.0f
 
@@ -243,6 +247,7 @@ class EqualizerAudioProcessor : AudioProcessor {
             val allocChannels = maxOf(channelCount, 2)
             nativeEqualizerHandle = initNativeEqualizer(allocChannels, Utils.bandsCenter.count(), sampleRate)
             setEqualizerTypeNative(nativeEqualizerHandle, equalizerType)
+            setPreampNative(nativeEqualizerHandle, preampActive, preampGainDb)
             setEchoParamsNative(nativeEqualizerHandle, echoDelay, echoDecay, isWithFeedBack, sampleRate)
             setBassBoostNative(nativeEqualizerHandle, bassBoostActive, bassBoostStrength)
             setVirtualizerNative(nativeEqualizerHandle, virtualizerActive, virtualizerStrength)
@@ -728,6 +733,20 @@ class EqualizerAudioProcessor : AudioProcessor {
             delayEffectMix = mix
             if (nativeEqualizerHandle != 0L) {
                 setDelayNative(nativeEqualizerHandle, enabled, delayTime, feedback, mix)
+                resetLimiterNative(nativeEqualizerHandle)
+            }
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    fun setPreamp(enabled: Boolean, gainDb: Float) {
+        lock.lock()
+        try {
+            preampActive = enabled
+            preampGainDb = gainDb.coerceIn(-15.0f, 15.0f)
+            if (nativeEqualizerHandle != 0L) {
+                setPreampNative(nativeEqualizerHandle, preampActive, preampGainDb)
                 resetLimiterNative(nativeEqualizerHandle)
             }
         } finally {

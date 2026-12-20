@@ -74,6 +74,8 @@ class PlaySessionCallback(
                 .add(MediaCommands.COMMAND_SLEEP_STATE_UPDATE)
                 .add(MediaCommands.COMMAND_BASS_BOOST_ENABLE)
                 .add(MediaCommands.COMMAND_BASS_BOOST_STRENGTH)
+                .add(MediaCommands.COMMAND_PREAMP_ENABLE)
+                .add(MediaCommands.COMMAND_PREAMP_GAIN)
                 .add(MediaCommands.COMMAND_VIRTUALIZER_ENABLE)
                 .add(MediaCommands.COMMAND_VIRTUALIZER_STRENGTH)
                 .add(MediaCommands.COMMAND_REVERB_ENABLE)
@@ -159,6 +161,18 @@ class PlaySessionCallback(
             MediaCommands.COMMAND_BASS_BOOST_STRENGTH.customAction -> {
                 val strength = args.getInt(MediaCommands.KEY_STRENGTH)
                 effectManager.setBassBoostStrength(strength)
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+
+            MediaCommands.COMMAND_PREAMP_ENABLE.customAction -> {
+                val enable = args.getBoolean(MediaCommands.KEY_ENABLE)
+                effectManager.setPreampEnabled(enable)
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+
+            MediaCommands.COMMAND_PREAMP_GAIN.customAction -> {
+                val gain = args.getFloat(MediaCommands.KEY_PREAMP_GAIN, 0.0f)
+                effectManager.setPreampGain(gain)
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
 

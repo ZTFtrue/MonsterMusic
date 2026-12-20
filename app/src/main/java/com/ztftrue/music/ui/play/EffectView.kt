@@ -83,6 +83,7 @@ fun EffectView(musicViewModel: MusicViewModel) {
     val catChorus = stringResource(R.string.chorus)
     val catFlanger = stringResource(R.string.flanger)
     val catPolyphony = stringResource(R.string.polyphony)
+    val catPreamp = stringResource(R.string.preamp)
 
     val categories = listOf(
         0 to catPitch,
@@ -93,7 +94,8 @@ fun EffectView(musicViewModel: MusicViewModel) {
         5 to catSpatial,
         6 to catChorus,
         7 to catFlanger,
-        8 to catPolyphony
+        8 to catPolyphony,
+        9 to catPreamp
     )
 
     // Local mutable states synced with ViewModel
@@ -156,6 +158,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
         remember { mutableFloatStateOf(musicViewModel.polyphonyDetune.floatValue) }
     val polyphonyMix = remember { mutableFloatStateOf(musicViewModel.polyphonyMix.floatValue) }
 
+    val enablePreamp = remember { mutableStateOf(musicViewModel.enablePreamp.value) }
+    val preampGain = remember { mutableFloatStateOf(musicViewModel.preampGain.floatValue) }
+
     LaunchedEffect(key1 = musicViewModel.effectConfigVersion.intValue) {
         pitch.floatValue = musicViewModel.pitch.floatValue
         speed.floatValue = musicViewModel.speed.floatValue
@@ -197,6 +202,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
         polyphonySemitones.intValue = musicViewModel.polyphonySemitones.intValue
         polyphonyDetune.floatValue = musicViewModel.polyphonyDetune.floatValue
         polyphonyMix.floatValue = musicViewModel.polyphonyMix.floatValue
+
+        enablePreamp.value = musicViewModel.enablePreamp.value
+        preampGain.floatValue = musicViewModel.preampGain.floatValue
     }
 
     Column(
@@ -1341,6 +1349,59 @@ fun EffectView(musicViewModel: MusicViewModel) {
                             )
                         },
                         enabled = enablePolyphony.value
+                    )
+                }
+            }
+
+            // 9. Preamp
+            item {
+                EffectCard(
+                    title = stringResource(R.string.preamp),
+                    enabled = enablePreamp.value,
+                    onCheckedChange = {
+                        enablePreamp.value = it
+                        musicViewModel.enablePreamp.value = it
+                        val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
+                        musicViewModel.browser?.sendCustomCommand(
+                            MediaCommands.COMMAND_PREAMP_ENABLE,
+                            bundle
+                        )
+                    },
+                    onReset = {
+                        preampGain.floatValue = 0.0f
+                        musicViewModel.preampGain.floatValue = 0.0f
+                        val bundle = Bundle().apply { putFloat(MediaCommands.KEY_PREAMP_GAIN, 0.0f) }
+                        musicViewModel.browser?.sendCustomCommand(
+                            MediaCommands.COMMAND_PREAMP_GAIN,
+                            bundle
+                        )
+                    }
+                ) {
+                    val preampText = stringResource(R.string.preamp_gain_format, preampGain.floatValue)
+                    Text(
+                        text = preampText,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    CustomSlider(
+                        modifier = Modifier.semantics { contentDescription = preampText },
+                        value = preampGain.floatValue,
+                        onValueChange = {
+                            preampGain.floatValue = (it * 2f).roundToInt() / 2f
+                        },
+                        enabled = enablePreamp.value,
+                        valueRange = -15.0f..15.0f,
+                        steps = 59,
+                        onValueChangeFinished = {
+                            musicViewModel.preampGain.floatValue = preampGain.floatValue
+                            val bundle = Bundle().apply {
+                                putFloat(MediaCommands.KEY_PREAMP_GAIN, preampGain.floatValue)
+                            }
+                            musicViewModel.browser?.sendCustomCommand(
+                                MediaCommands.COMMAND_PREAMP_GAIN,
+                                bundle
+                            )
+                        }
                     )
                 }
             }

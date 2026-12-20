@@ -335,4 +335,6 @@
     <string name="soundfont_invalid_file">無效的 SoundFont (.sf2) 檔案</string>
     <string name="soundfont_saved">音色庫已載入</string>
     <string name="default_soundfont_restored">已恢復內建 MIDI 合成器</string>
+    <string name="preamp">前級增益 (Preamp)</string>
+    <string name="preamp_gain_format">增益: %1$.1f dB</string>
 </resources>

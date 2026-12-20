@@ -363,4 +363,6 @@
     <string name="soundfont_invalid_file">Invalid SoundFont (.sf2) file</string>
     <string name="soundfont_saved">SoundFont loaded successfully</string>
     <string name="default_soundfont_restored">Restored built-in MIDI synthesizer</string>
+    <string name="preamp">Preamp</string>
+    <string name="preamp_gain_format">Preamp: %1$.1f dB</string>
 </resources>

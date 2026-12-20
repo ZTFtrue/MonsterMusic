@@ -371,6 +371,10 @@ private fun getActiveEffectsSummary(auxr: Auxr): List<String> {
         }
         list.add("EQ ($preset)")
     }
+    if (auxr.preampEnabled && kotlin.math.abs(auxr.preampGain) > 0.01f) {
+        val sign = if (auxr.preampGain > 0f) "+" else ""
+        list.add("Preamp ($sign${String.format(java.util.Locale.US, "%.1f", auxr.preampGain)} dB)")
+    }
     if (auxr.bassBoostEnabled && auxr.bassBoostStrength > 0) {
         list.add("Bass Boost (${auxr.bassBoostStrength / 10}%)")
     }

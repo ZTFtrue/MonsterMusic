@@ -78,6 +78,12 @@ typedef struct {
     FlangerEffect* flanger;
     PolyphonyEffect* polyphony;
     DelayEffect* delay;
+
+    // Preamp
+    int preamp_enabled;
+    float preamp_gain_db;
+    float preamp_target_gain;
+    float preamp_current_gain;
 } BiquadEqualizer;
 
 void biquad_reset(BiquadFilter* filter);
@@ -99,6 +105,7 @@ void biquad_equalizer_set_chorus_params(BiquadEqualizer* eq, int enabled, float 
 void biquad_equalizer_set_flanger_params(BiquadEqualizer* eq, int enabled, float rate, float depth, float feedback, float mix);
 void biquad_equalizer_set_polyphony_params(BiquadEqualizer* eq, int enabled, int semitones, float detune_cents, float mix);
 void biquad_equalizer_set_delay_params(BiquadEqualizer* eq, int enabled, float delay_time, float feedback, float mix);
+void biquad_equalizer_set_preamp_params(BiquadEqualizer* eq, int enabled, float gain_db);
 
 
 // Processes interleaved PCM directly:

@@ -362,6 +362,11 @@ BiquadEqualizer* biquad_equalizer_create(int channel_count, int band_count, floa
     eq->polyphony = polyphony_create(eq->sample_rate);
     eq->delay = delay_create(eq->sample_rate);
 
+    eq->preamp_enabled = 0;
+    eq->preamp_gain_db = 0.0f;
+    eq->preamp_target_gain = 1.0f;
+    eq->preamp_current_gain = 1.0f;
+
     return eq;
 }
 
@@ -467,6 +472,7 @@ void biquad_equalizer_reset(BiquadEqualizer* eq) {
     if (eq->flanger) flanger_reset(eq->flanger);
     if (eq->polyphony) polyphony_reset(eq->polyphony);
     if (eq->delay) delay_reset(eq->delay);
+    eq->preamp_current_gain = eq->preamp_enabled ? eq->preamp_target_gain : 1.0f;
     biquad_equalizer_reset_limiter(eq);
 }
 
@@ -510,6 +516,16 @@ void biquad_equalizer_set_echo_params(BiquadEqualizer* eq, float delay_time, flo
 void biquad_equalizer_set_type(BiquadEqualizer* eq, int type) {
     if (!eq) return;
     eq->eq_type = (type == EQ_TYPE_FFT) ? EQ_TYPE_FFT : EQ_TYPE_IIR;
+    biquad_equalizer_reset_limiter(eq);
+}
+
+void biquad_equalizer_set_preamp_params(BiquadEqualizer* eq, int enabled, float gain_db) {
+    if (!eq) return;
+    if (gain_db < -15.0f) gain_db = -15.0f;
+    if (gain_db > 15.0f) gain_db = 15.0f;
+    eq->preamp_enabled = enabled ? 1 : 0;
+    eq->preamp_gain_db = gain_db;
+    eq->preamp_target_gain = eq->preamp_enabled ? powf(10.0f, gain_db / 20.0f) : 1.0f;
     biquad_equalizer_reset_limiter(eq);
 }
 
@@ -759,6 +775,19 @@ void biquad_equalizer_process_pcm(
         }
     }
 
+    // 1.5. Apply Preamp (smoothed gain to prevent zipper noise)
+    if (eq->preamp_enabled || fabsf(eq->preamp_current_gain - 1.0f) > 1e-5f) {
+        const float target = eq->preamp_target_gain;
+        float g = eq->preamp_current_gain;
+        for (int i = 0; i < frames_count; i++) {
+            g += (target - g) * 0.005f;
+            for (int ch = 0; ch < active_channels; ch++) {
+                eq->channel_buffers[ch][i] *= g;
+            }
+        }
+        eq->preamp_current_gain = g;
+    }
+
     // 2. Apply Polyphony (Pitch Shifter / Harmonizer)
     if (eq->polyphony && eq->polyphony->enabled) {
         if (active_channels >= 2) {
@@ -867,6 +896,7 @@ void biquad_equalizer_process_pcm(
 
     // 10. Stereo-Linked Peak Limiter (if any effect or EQ active)
     int any_effect_active = eq_active || echo_active ||
+        (eq->preamp_enabled && fabsf(eq->preamp_gain_db) > 0.01f) ||
         (eq->bass_boost && eq->bass_boost->enabled) ||
         (eq->polyphony && eq->polyphony->enabled) ||
         (eq->delay && eq->delay->enabled) ||

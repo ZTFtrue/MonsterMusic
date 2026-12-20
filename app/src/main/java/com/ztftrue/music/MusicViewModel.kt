@@ -231,6 +231,10 @@ class MusicViewModel : ViewModel() {
     var virtualStrength = mutableIntStateOf(0)
     var enableVirtual = mutableStateOf(false)
 
+    // Preamp
+    var enablePreamp = mutableStateOf(false)
+    var preampGain = mutableFloatStateOf(0.0f)
+
     // Reverb
     var enableReverb = mutableStateOf(false)
     var reverbRoomSize = mutableFloatStateOf(0.5f)
@@ -387,6 +391,9 @@ class MusicViewModel : ViewModel() {
         enableBassBoost.value = false
         bassBoostStrength.intValue = 0
 
+        enablePreamp.value = false
+        preampGain.floatValue = 0.0f
+
         enableVirtual.value = false
         virtualStrength.intValue = 0
 
@@ -445,6 +452,9 @@ class MusicViewModel : ViewModel() {
 
         enableBassBoost.value = auxr.bassBoostEnabled
         bassBoostStrength.intValue = auxr.bassBoostStrength
+
+        enablePreamp.value = auxr.preampEnabled
+        preampGain.floatValue = auxr.preampGain
 
         enableVirtual.value = auxr.virtualizerEnabled
         virtualStrength.intValue = auxr.virtualizerStrength
@@ -518,7 +528,9 @@ class MusicViewModel : ViewModel() {
             polyphonyEnabled = enablePolyphony.value,
             polyphonySemitones = polyphonySemitones.intValue,
             polyphonyDetune = polyphonyDetune.floatValue,
-            polyphonyMix = polyphonyMix.floatValue
+            polyphonyMix = polyphonyMix.floatValue,
+            preampEnabled = enablePreamp.value,
+            preampGain = preampGain.floatValue
         )
     }
 
@@ -561,6 +573,8 @@ class MusicViewModel : ViewModel() {
         enableEcho.value = resultData.getBoolean("echoActive")
         bassBoostStrength.intValue = resultData.getInt("bassBoostStrength", 0)
         enableBassBoost.value = resultData.getBoolean("enableBassBoost", false)
+        preampGain.floatValue = resultData.getFloat("preampGain", 0.0f)
+        enablePreamp.value = resultData.getBoolean("enablePreamp", false)
         virtualStrength.intValue = resultData.getInt("virtualStrength")
         enableVirtual.value = resultData.getBoolean("enableVirtual")
         echoFeedBack.value = resultData.getBoolean("echoFeedBack")

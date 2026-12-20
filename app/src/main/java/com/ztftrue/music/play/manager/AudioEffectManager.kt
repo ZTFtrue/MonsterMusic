@@ -78,7 +78,9 @@ class AudioEffectManager(private val context: Context) {
             polyphonyEnabled = false,
             polyphonySemitones = 0,
             polyphonyDetune = 0.0f,
-            polyphonyMix = 0.5f
+            polyphonyMix = 0.5f,
+            preampEnabled = false,
+            preampGain = 0.0f
         )
     }
 
@@ -156,6 +158,9 @@ class AudioEffectManager(private val context: Context) {
     }
 
     fun applyAllDspEffects(exoPlayer: ExoPlayer? = null) {
+        // 0. Preamp
+        equalizerAudioProcessor.setPreamp(auxr.preampEnabled, auxr.preampGain)
+
         // 1. Delay
         equalizerAudioProcessor.setDelay(
             auxr.delayEnabled,
@@ -302,6 +307,18 @@ class AudioEffectManager(private val context: Context) {
     private fun loadVisualizationSettings() {
         musicVisualizationEnable = SharedPreferencesUtils.getEnableMusicVisualization(context)
         equalizerAudioProcessor.setVisualizationAudioActive(musicVisualizationEnable && isVisualizationUiConnected)
+    }
+
+    fun setPreampEnabled(enable: Boolean) {
+        auxr.preampEnabled = enable
+        equalizerAudioProcessor.setPreamp(enable, auxr.preampGain)
+        updateDb()
+    }
+
+    fun setPreampGain(gainDb: Float) {
+        auxr.preampGain = gainDb.coerceIn(-15.0f, 15.0f)
+        equalizerAudioProcessor.setPreamp(auxr.preampEnabled, auxr.preampGain)
+        updateDb()
     }
 
     fun setBassBoostEnabled(enable: Boolean) {

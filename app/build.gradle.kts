@@ -190,14 +190,14 @@ ksp {
 }
 dependencies {
 
-    implementation("androidx.core:core-ktx:1.19.1")
-    implementation("androidx.documentfile:documentfile:1.0.0")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
 
-    implementation("androidx.activity:activity-ktx:1.13.0")
+    implementation("androidx.activity:activity-ktx:1.13.1")
 
 
     implementation("androidx.appcompat:appcompat:1.8.0")
@@ -240,7 +240,7 @@ dependencies {
 
 
     implementation("androidx.collection:collection-ktx:1.7.0")
-    implementation("androidx.fragment:fragment-ktx:1.9.1")
+    implementation("androidx.fragment:fragment-ktx:1.9.2")
     implementation("androidx.palette:palette-ktx:1.1.0")
 
     // https://mvnrepository.com/artifact/org.apache.commons/commons-math3

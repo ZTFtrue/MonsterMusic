@@ -433,6 +433,8 @@ class PlayService : MediaLibraryService() {
         bundle.putBoolean("echoFeedBack", effectManager.auxr.echoRevert)
         bundle.putInt("bassBoostStrength", effectManager.auxr.bassBoostStrength)
         bundle.putBoolean("enableBassBoost", effectManager.auxr.bassBoostEnabled)
+        bundle.putFloat("preampGain", effectManager.auxr.preampGain)
+        bundle.putBoolean("enablePreamp", effectManager.auxr.preampEnabled)
         bundle.putInt("virtualStrength", effectManager.auxr.virtualizerStrength)
         bundle.putBoolean("enableVirtual", effectManager.auxr.virtualizerEnabled)
 

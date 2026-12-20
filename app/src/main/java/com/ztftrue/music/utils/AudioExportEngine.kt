@@ -489,6 +489,7 @@ object AudioExportEngine {
                 setDecay(auxr.echoDecay)
                 setFeedBack(auxr.echoRevert)
                 setEchoActive(auxr.echo)
+                setPreamp(auxr.preampEnabled, auxr.preampGain)
                 setBassBoost(auxr.bassBoostEnabled, auxr.bassBoostStrength / 1000f)
                 setVirtualizer(auxr.virtualizerEnabled, auxr.virtualizerStrength / 1000f)
                 setReverb(auxr.reverbEnabled, auxr.reverbRoomSize, auxr.reverbDamping, auxr.reverbMix)

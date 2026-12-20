@@ -59,7 +59,10 @@ data class Auxr(
     @ColumnInfo(defaultValue = "0") var polyphonyEnabled: Boolean = false,
     @ColumnInfo(defaultValue = "0") var polyphonySemitones: Int = 0,
     @ColumnInfo(defaultValue = "0.0") var polyphonyDetune: Float = 0.0f,
-    @ColumnInfo(defaultValue = "0.5") var polyphonyMix: Float = 0.5f
+    @ColumnInfo(defaultValue = "0.5") var polyphonyMix: Float = 0.5f,
+    // --- Preamp ---
+    @ColumnInfo(defaultValue = "0") var preampEnabled: Boolean = false,
+    @ColumnInfo(defaultValue = "0.0") var preampGain: Float = 0.0f
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -105,7 +108,9 @@ data class Auxr(
         if (polyphonyEnabled != other.polyphonyEnabled) return false
         if (polyphonySemitones != other.polyphonySemitones) return false
         if (polyphonyDetune != other.polyphonyDetune) return false
-        return polyphonyMix == other.polyphonyMix
+        if (polyphonyMix != other.polyphonyMix) return false
+        if (preampEnabled != other.preampEnabled) return false
+        return preampGain == other.preampGain
     }
 
     override fun hashCode(): Int {
@@ -148,6 +153,8 @@ data class Auxr(
         result = 31 * result + polyphonySemitones.hashCode()
         result = 31 * result + polyphonyDetune.hashCode()
         result = 31 * result + polyphonyMix.hashCode()
+        result = 31 * result + preampEnabled.hashCode()
+        result = 31 * result + preampGain.hashCode()
         return result
     }
 
