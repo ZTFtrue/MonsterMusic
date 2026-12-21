@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absolutePadding
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -76,6 +78,8 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
     val minEQLevel = remember { equalizerMin }
     val maxEQLevel = remember { equalizerMax }
     val equalizerQ = remember { mutableFloatStateOf(musicViewModel.equalizerQ.floatValue) }
+    val enablePreamp = remember { mutableStateOf(musicViewModel.enablePreamp.value) }
+    val preampGain = remember { mutableFloatStateOf(musicViewModel.preampGain.floatValue) }
     val tempBandValue = ArrayList<MutableFloatState>(Utils.bandsCenter.size)
     bands.forEach { band ->
         val bandValue = remember { mutableFloatStateOf(band.value.toFloat()) }
@@ -91,6 +95,8 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
     LaunchedEffect(key1 = musicViewModel.effectConfigVersion.intValue) {
         selectedIndex = musicViewModel.selectedPreset.value
         equalizerQ.floatValue = musicViewModel.equalizerQ.floatValue
+        enablePreamp.value = musicViewModel.enablePreamp.value
+        preampGain.floatValue = musicViewModel.preampGain.floatValue
         bands.forEachIndexed { index, band ->
             if (index < tempBandValue.size) {
                 tempBandValue[index].floatValue = band.value.toFloat()
@@ -517,6 +523,89 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
 
                     }
                 }
+            }
+        }
+        items(1) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 2.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.preamp),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Switch(
+                            checked = enablePreamp.value,
+                            onCheckedChange = {
+                                enablePreamp.value = it
+                                musicViewModel.enablePreamp.value = it
+                                val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
+                                musicViewModel.browser?.sendCustomCommand(
+                                    MediaCommands.COMMAND_PREAMP_ENABLE,
+                                    bundle
+                                )
+                            },
+                            modifier = Modifier.scale(0.78f)
+                        )
+                        Text(
+                            text = "${String.format(java.util.Locale.US, "%.1f", preampGain.floatValue)} dB",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    OutlinedButton(
+                        enabled = enablePreamp.value,
+                        modifier = Modifier.height(30.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        onClick = {
+                            preampGain.floatValue = 0.0f
+                            musicViewModel.preampGain.floatValue = 0.0f
+                            val bundle = Bundle().apply { putFloat(MediaCommands.KEY_PREAMP_GAIN, 0.0f) }
+                            musicViewModel.browser?.sendCustomCommand(
+                                MediaCommands.COMMAND_PREAMP_GAIN,
+                                bundle
+                            )
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.reset),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                }
+                val preampDesc = stringResource(R.string.preamp_gain_format, preampGain.floatValue)
+                CustomSlider(
+                    enabled = enablePreamp.value,
+                    modifier = Modifier
+                        .height(26.dp)
+                        .semantics { contentDescription = preampDesc },
+                    value = preampGain.floatValue,
+                    onValueChange = {
+                        preampGain.floatValue = (it * 2f).roundToInt() / 2f
+                    },
+                    valueRange = -15.0f..15.0f,
+                    steps = 59,
+                    onValueChangeFinished = {
+                        musicViewModel.preampGain.floatValue = preampGain.floatValue
+                        val bundle = Bundle().apply {
+                            putFloat(MediaCommands.KEY_PREAMP_GAIN, preampGain.floatValue)
+                        }
+                        musicViewModel.browser?.sendCustomCommand(
+                            MediaCommands.COMMAND_PREAMP_GAIN,
+                            bundle
+                        )
+                    }
+                )
             }
         }
         items(1) {
