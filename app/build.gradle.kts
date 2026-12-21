@@ -203,9 +203,9 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.8.0")
 
 //    implementation("androidx.media:media:1.7.0")
-    implementation("androidx.media3:media3-exoplayer:1.11.1")
-    implementation("androidx.media3:media3-session:1.11.1")
-    implementation("androidx.media3:media3-ui:1.11.1")
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
+    implementation("androidx.media3:media3-session:1.11.2")
+    implementation("androidx.media3:media3-ui:1.11.2")
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
 
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")

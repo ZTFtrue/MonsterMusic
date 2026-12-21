@@ -84,6 +84,10 @@ typedef struct {
     float preamp_gain_db;
     float preamp_target_gain;
     float preamp_current_gain;
+
+    // Short fade-in ramp after create/reset to suppress DAC/HAL startup pops
+    int fade_in_total;
+    int fade_in_pos;
 } BiquadEqualizer;
 
 void biquad_reset(BiquadFilter* filter);

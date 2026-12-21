@@ -366,6 +366,9 @@ BiquadEqualizer* biquad_equalizer_create(int channel_count, int band_count, floa
     eq->preamp_gain_db = 0.0f;
     eq->preamp_target_gain = 1.0f;
     eq->preamp_current_gain = 1.0f;
+    eq->fade_in_total = (int)(eq->sample_rate * 0.005f);
+    if (eq->fade_in_total < 1) eq->fade_in_total = 1;
+    eq->fade_in_pos = 0;
 
     return eq;
 }
@@ -473,6 +476,9 @@ void biquad_equalizer_reset(BiquadEqualizer* eq) {
     if (eq->polyphony) polyphony_reset(eq->polyphony);
     if (eq->delay) delay_reset(eq->delay);
     eq->preamp_current_gain = eq->preamp_enabled ? eq->preamp_target_gain : 1.0f;
+    eq->fade_in_total = (int)(eq->sample_rate * 0.005f);
+    if (eq->fade_in_total < 1) eq->fade_in_total = 1;
+    eq->fade_in_pos = 0;
     biquad_equalizer_reset_limiter(eq);
 }
 
@@ -940,6 +946,18 @@ void biquad_equalizer_process_pcm(
                     samples[i] *= inv_max;
                 }
             }
+        }
+    }
+
+    // 10.5. Apply short 5ms fade-in ramp after create/reset to eliminate startup/sample-rate switch pops
+    if (eq->fade_in_pos < eq->fade_in_total) {
+        const float inv_total = 1.0f / (float)eq->fade_in_total;
+        for (int i = 0; i < frames_count && eq->fade_in_pos < eq->fade_in_total; i++) {
+            float ramp = (float)eq->fade_in_pos * inv_total;
+            for (int ch = 0; ch < active_channels; ch++) {
+                eq->channel_buffers[ch][i] *= ramp;
+            }
+            eq->fade_in_pos++;
         }
     }
 

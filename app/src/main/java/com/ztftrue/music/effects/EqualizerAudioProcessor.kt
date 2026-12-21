@@ -295,7 +295,7 @@ class EqualizerAudioProcessor : AudioProcessor {
             return
         }
 
-        val needsProcessing = equalizerActive || echoActive || visualizationAudioActive ||
+        val needsProcessing = equalizerActive || echoActive || visualizationAudioActive || preampActive ||
                 bassBoostActive || virtualizerActive || reverbActive || chorusActive || flangerActive || polyphonyActive || delayActive
 
         if (!needsProcessing) {
@@ -313,10 +313,8 @@ class EqualizerAudioProcessor : AudioProcessor {
         if (changeDb) {
             lock.lock()
             try {
-                if (nativeEqualizerHandle != 0L) {
-                    resetNativeEqualizer(nativeEqualizerHandle)
-                    resetLimiterNative(nativeEqualizerHandle)
-                }
+                // Do not wipe IIR/FFT filter buffers mid-stream; updating coefficients in place
+                // avoids step discontinuities (audible pops/clicks) when switching tracks or presets.
                 changeDb = false
             } finally {
                 lock.unlock()
