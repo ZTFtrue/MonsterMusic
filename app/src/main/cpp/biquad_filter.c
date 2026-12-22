@@ -366,6 +366,10 @@ BiquadEqualizer* biquad_equalizer_create(int channel_count, int band_count, floa
     eq->preamp_gain_db = 0.0f;
     eq->preamp_target_gain = 1.0f;
     eq->preamp_current_gain = 1.0f;
+    eq->replay_gain_enabled = 0;
+    eq->replay_gain_db = 0.0f;
+    eq->replay_gain_target = 1.0f;
+    eq->replay_gain_current = 1.0f;
     eq->fade_in_total = (int)(eq->sample_rate * 0.020f);
     if (eq->fade_in_total < 1) eq->fade_in_total = 1;
     eq->fade_in_pos = 0;
@@ -476,6 +480,7 @@ void biquad_equalizer_reset(BiquadEqualizer* eq) {
     if (eq->polyphony) polyphony_reset(eq->polyphony);
     if (eq->delay) delay_reset(eq->delay);
     eq->preamp_current_gain = eq->preamp_enabled ? eq->preamp_target_gain : 1.0f;
+    eq->replay_gain_current = eq->replay_gain_enabled ? eq->replay_gain_target : 1.0f;
     eq->fade_in_total = (int)(eq->sample_rate * 0.020f);
     if (eq->fade_in_total < 1) eq->fade_in_total = 1;
     eq->fade_in_pos = 0;
@@ -540,6 +545,15 @@ void biquad_equalizer_set_preamp_params(BiquadEqualizer* eq, int enabled, float 
     eq->preamp_target_gain = eq->preamp_enabled ? powf(10.0f, gain_db / 20.0f) : 1.0f;
 }
 
+void biquad_equalizer_set_replay_gain(BiquadEqualizer* eq, float gain_db) {
+    if (!eq) return;
+    if (gain_db < -24.0f) gain_db = -24.0f;
+    if (gain_db > 15.0f) gain_db = 15.0f;
+    eq->replay_gain_db = gain_db;
+    eq->replay_gain_enabled = (fabsf(gain_db) > 0.01f) ? 1 : 0;
+    eq->replay_gain_target = eq->replay_gain_enabled ? powf(10.0f, gain_db / 20.0f) : 1.0f;
+}
+
 void biquad_equalizer_set_bass_boost_params(BiquadEqualizer* eq, int enabled, float strength) {
     if (!eq || !eq->bass_boost) return;
     bass_boost_set_params(eq->bass_boost, enabled, strength, eq->sample_rate);
@@ -575,16 +589,29 @@ void biquad_equalizer_set_delay_params(BiquadEqualizer* eq, int enabled, float d
     delay_set_params(eq->delay, enabled, delay_time, feedback, mix, eq->sample_rate);
 }
 
-static void fft_equalizer_ensure_fifo_capacity(BiquadEqualizer* eq, int max_needed) {
-    if (!eq) return;
+static int fft_equalizer_ensure_fifo_capacity(BiquadEqualizer* eq, int max_needed) {
+    if (!eq || eq->channel_count <= 0) return 0;
     int cap = eq->fft_out_fifo_capacity;
-    if (max_needed <= cap) return;
+    if (max_needed <= cap) return 1;
 
     int new_cap = max_needed + 2048;
+    float** new_bufs = (float**) calloc((size_t)eq->channel_count, sizeof(float*));
+    if (!new_bufs) return 0;
+
+    for (int ch = 0; ch < eq->channel_count; ch++) {
+        new_bufs[ch] = (float*) malloc((size_t)new_cap * sizeof(float));
+        if (!new_bufs[ch]) {
+            for (int k = 0; k < ch; k++) {
+                free(new_bufs[k]);
+            }
+            free(new_bufs);
+            return 0;
+        }
+    }
+
     for (int ch = 0; ch < eq->channel_count; ch++) {
         float* old_buf = eq->fft_out_fifo[ch];
-        float* new_buf = (float*) malloc(new_cap * sizeof(float));
-        if (!new_buf) continue;
+        float* new_buf = new_bufs[ch];
         int head = eq->fft_out_fifo_head[ch];
         int count = eq->fft_out_fifo_count[ch];
         for (int i = 0; i < count; i++) {
@@ -594,33 +621,77 @@ static void fft_equalizer_ensure_fifo_capacity(BiquadEqualizer* eq, int max_need
         eq->fft_out_fifo[ch] = new_buf;
         eq->fft_out_fifo_head[ch] = 0;
     }
+    free(new_bufs);
     eq->fft_out_fifo_capacity = new_cap;
+    return 1;
 }
 
-static void ensure_channel_capacity(BiquadEqualizer* eq, int frames_count, int channel_count) {
-    if (!eq) return;
+static int ensure_channel_capacity(BiquadEqualizer* eq, int frames_count, int channel_count) {
+    if (!eq || frames_count <= 0 || channel_count <= 0) return 0;
 
     // 1. Dynamically expand channel count if input has more channels than eq currently has
     if (channel_count > eq->channel_count) {
         int old_ch = eq->channel_count;
         int new_ch = channel_count;
 
-        eq->filters = (BiquadFilter*) realloc(eq->filters, new_ch * eq->band_count * sizeof(BiquadFilter));
-        eq->channel_maxs = (float*) realloc(eq->channel_maxs, new_ch * sizeof(float));
-        eq->channel_buffers = (float**) realloc(eq->channel_buffers, new_ch * sizeof(float*));
-        eq->channel_delays = (EchoDelay*) realloc(eq->channel_delays, new_ch * sizeof(EchoDelay));
+        BiquadFilter* new_filters = (BiquadFilter*) realloc(eq->filters, (size_t)new_ch * (size_t)eq->band_count * sizeof(BiquadFilter));
+        if (new_filters) eq->filters = new_filters;
+        float* new_maxs = (float*) realloc(eq->channel_maxs, (size_t)new_ch * sizeof(float));
+        if (new_maxs) eq->channel_maxs = new_maxs;
+        float** new_buf_ptrs = (float**) realloc(eq->channel_buffers, (size_t)new_ch * sizeof(float*));
+        if (new_buf_ptrs) eq->channel_buffers = new_buf_ptrs;
+        EchoDelay* new_delays = (EchoDelay*) realloc(eq->channel_delays, (size_t)new_ch * sizeof(EchoDelay));
+        if (new_delays) eq->channel_delays = new_delays;
 
-        eq->fft_in_fifo = (float**) realloc(eq->fft_in_fifo, new_ch * sizeof(float*));
-        eq->fft_in_fifo_count = (int*) realloc(eq->fft_in_fifo_count, new_ch * sizeof(int));
-        eq->fft_history = (float**) realloc(eq->fft_history, new_ch * sizeof(float*));
-        eq->fft_overlap = (float**) realloc(eq->fft_overlap, new_ch * sizeof(float*));
-        eq->fft_out_fifo = (float**) realloc(eq->fft_out_fifo, new_ch * sizeof(float*));
-        eq->fft_out_fifo_head = (int*) realloc(eq->fft_out_fifo_head, new_ch * sizeof(int));
-        eq->fft_out_fifo_count = (int*) realloc(eq->fft_out_fifo_count, new_ch * sizeof(int));
+        float** new_in_fifo = (float**) realloc(eq->fft_in_fifo, (size_t)new_ch * sizeof(float*));
+        if (new_in_fifo) eq->fft_in_fifo = new_in_fifo;
+        int* new_in_cnt = (int*) realloc(eq->fft_in_fifo_count, (size_t)new_ch * sizeof(int));
+        if (new_in_cnt) eq->fft_in_fifo_count = new_in_cnt;
+        float** new_hist = (float**) realloc(eq->fft_history, (size_t)new_ch * sizeof(float*));
+        if (new_hist) eq->fft_history = new_hist;
+        float** new_ovlp = (float**) realloc(eq->fft_overlap, (size_t)new_ch * sizeof(float*));
+        if (new_ovlp) eq->fft_overlap = new_ovlp;
+        float** new_out_fifo = (float**) realloc(eq->fft_out_fifo, (size_t)new_ch * sizeof(float*));
+        if (new_out_fifo) eq->fft_out_fifo = new_out_fifo;
+        int* new_out_head = (int*) realloc(eq->fft_out_fifo_head, (size_t)new_ch * sizeof(int));
+        if (new_out_head) eq->fft_out_fifo_head = new_out_head;
+        int* new_out_cnt = (int*) realloc(eq->fft_out_fifo_count, (size_t)new_ch * sizeof(int));
+        if (new_out_cnt) eq->fft_out_fifo_count = new_out_cnt;
+
+        if (!new_filters || !new_maxs || !new_buf_ptrs || !new_delays ||
+            !new_in_fifo || !new_in_cnt || !new_hist || !new_ovlp ||
+            !new_out_fifo || !new_out_head || !new_out_cnt) {
+            return 0;
+        }
 
         for (int ch = old_ch; ch < new_ch; ch++) {
+            eq->channel_buffers[ch] = NULL;
+            eq->fft_in_fifo[ch] = NULL;
+            eq->fft_history[ch] = NULL;
+            eq->fft_overlap[ch] = NULL;
+            eq->fft_out_fifo[ch] = NULL;
+        }
+
+        for (int ch = old_ch; ch < new_ch; ch++) {
+            eq->channel_buffers[ch] = (float*) malloc((size_t)eq->buffer_capacity * sizeof(float));
+            eq->fft_in_fifo[ch] = (float*) calloc((size_t)eq->hop_size, sizeof(float));
+            eq->fft_history[ch] = (float*) calloc((size_t)eq->hop_size, sizeof(float));
+            eq->fft_overlap[ch] = (float*) calloc((size_t)eq->hop_size, sizeof(float));
+            eq->fft_out_fifo[ch] = (float*) calloc((size_t)eq->fft_out_fifo_capacity, sizeof(float));
+
+            if (!eq->channel_buffers[ch] || !eq->fft_in_fifo[ch] || !eq->fft_history[ch] ||
+                !eq->fft_overlap[ch] || !eq->fft_out_fifo[ch]) {
+                for (int k = old_ch; k <= ch; k++) {
+                    free(eq->channel_buffers[k]); eq->channel_buffers[k] = NULL;
+                    free(eq->fft_in_fifo[k]);     eq->fft_in_fifo[k] = NULL;
+                    free(eq->fft_history[k]);     eq->fft_history[k] = NULL;
+                    free(eq->fft_overlap[k]);     eq->fft_overlap[k] = NULL;
+                    free(eq->fft_out_fifo[k]);    eq->fft_out_fifo[k] = NULL;
+                }
+                return 0;
+            }
+
             eq->channel_maxs[ch] = 1.0f;
-            eq->channel_buffers[ch] = (float*) malloc(eq->buffer_capacity * sizeof(float));
             echo_delay_init(&eq->channel_delays[ch], eq->sample_rate);
 
             // Copy filter parameters from channel 0 so all channels have matching EQ curves
@@ -631,11 +702,7 @@ static void ensure_channel_capacity(BiquadEqualizer* eq, int frames_count, int c
                 biquad_reset(&eq->filters[dst_idx]);
             }
 
-            eq->fft_in_fifo[ch] = (float*) calloc(eq->hop_size, sizeof(float));
             eq->fft_in_fifo_count[ch] = 0;
-            eq->fft_history[ch] = (float*) calloc(eq->hop_size, sizeof(float));
-            eq->fft_overlap[ch] = (float*) calloc(eq->hop_size, sizeof(float));
-            eq->fft_out_fifo[ch] = (float*) calloc(eq->fft_out_fifo_capacity, sizeof(float));
             eq->fft_out_fifo_head[ch] = 0;
             eq->fft_out_fifo_count[ch] = eq->hop_size;
         }
@@ -645,14 +712,28 @@ static void ensure_channel_capacity(BiquadEqualizer* eq, int frames_count, int c
     // 2. Expand frame buffer capacity if needed
     if (frames_count > eq->buffer_capacity) {
         int new_cap = frames_count + 1024;
+        float** new_bufs = (float**) calloc((size_t)eq->channel_count, sizeof(float*));
+        if (!new_bufs) return 0;
+
         for (int ch = 0; ch < eq->channel_count; ch++) {
-            float* new_buf = (float*) realloc(eq->channel_buffers[ch], new_cap * sizeof(float));
-            if (new_buf) {
-                eq->channel_buffers[ch] = new_buf;
+            new_bufs[ch] = (float*) malloc((size_t)new_cap * sizeof(float));
+            if (!new_bufs[ch]) {
+                for (int k = 0; k < ch; k++) {
+                    free(new_bufs[k]);
+                }
+                free(new_bufs);
+                return 0;
             }
         }
+
+        for (int ch = 0; ch < eq->channel_count; ch++) {
+            free(eq->channel_buffers[ch]);
+            eq->channel_buffers[ch] = new_bufs[ch];
+        }
+        free(new_bufs);
         eq->buffer_capacity = new_cap;
     }
+    return 1;
 }
 
 static void fft_equalizer_process_channel(BiquadEqualizer* eq, int ch, float* samples, int frames_count) {
@@ -672,7 +753,9 @@ static void fft_equalizer_process_channel(BiquadEqualizer* eq, int ch, float* sa
 
     int needed = out_count + frames_count + H + 512;
     if (needed > cap) {
-        fft_equalizer_ensure_fifo_capacity(eq, needed);
+        if (!fft_equalizer_ensure_fifo_capacity(eq, needed)) {
+            return;
+        }
         cap = eq->fft_out_fifo_capacity;
         out_fifo = eq->fft_out_fifo[ch];
         head = eq->fft_out_fifo_head[ch];
@@ -756,7 +839,14 @@ void biquad_equalizer_process_pcm(
         return;
     }
 
-    ensure_channel_capacity(eq, frames_count, channel_count);
+    if (!ensure_channel_capacity(eq, frames_count, channel_count)) {
+        if (input != output) {
+            size_t bytes_per_sample = (encoding == 1) ? sizeof(float) : sizeof(int16_t);
+            memcpy(output, input, (size_t)frames_count * (size_t)channel_count * bytes_per_sample);
+        }
+        if (actual_vis_count) *actual_vis_count = 0;
+        return;
+    }
     int active_channels = channel_count < eq->channel_count ? channel_count : eq->channel_count;
 
     // 1. De-interleave & Convert to Float [-1.0, 1.0]
@@ -779,17 +869,23 @@ void biquad_equalizer_process_pcm(
         }
     }
 
-    // 1.5. Apply Preamp (smoothed gain to prevent zipper noise)
-    if (eq->preamp_enabled || fabsf(eq->preamp_current_gain - 1.0f) > 1e-5f) {
-        const float target = eq->preamp_target_gain;
-        float g = eq->preamp_current_gain;
+    // 1.5. Apply Preamp & ReplayGain (smoothed gain to prevent zipper noise)
+    if (eq->preamp_enabled || fabsf(eq->preamp_current_gain - 1.0f) > 1e-5f ||
+        eq->replay_gain_enabled || fabsf(eq->replay_gain_current - 1.0f) > 1e-5f) {
+        const float target_preamp = eq->preamp_target_gain;
+        const float target_rg = eq->replay_gain_target;
+        float g_preamp = eq->preamp_current_gain;
+        float g_rg = eq->replay_gain_current;
         for (int i = 0; i < frames_count; i++) {
-            g += (target - g) * 0.005f;
+            g_preamp += (target_preamp - g_preamp) * 0.005f;
+            g_rg += (target_rg - g_rg) * 0.005f;
+            float combined = g_preamp * g_rg;
             for (int ch = 0; ch < active_channels; ch++) {
-                eq->channel_buffers[ch][i] *= g;
+                eq->channel_buffers[ch][i] *= combined;
             }
         }
-        eq->preamp_current_gain = g;
+        eq->preamp_current_gain = g_preamp;
+        eq->replay_gain_current = g_rg;
     }
 
     // 2. Apply Polyphony (Pitch Shifter / Harmonizer)
@@ -809,9 +905,10 @@ void biquad_equalizer_process_pcm(
                 int ch_needed = eq->fft_out_fifo_count[ch] + frames_count + eq->hop_size + 512;
                 if (ch_needed > max_needed) max_needed = ch_needed;
             }
-            fft_equalizer_ensure_fifo_capacity(eq, max_needed);
-            for (int ch = 0; ch < active_channels; ch++) {
-                fft_equalizer_process_channel(eq, ch, eq->channel_buffers[ch], frames_count);
+            if (fft_equalizer_ensure_fifo_capacity(eq, max_needed)) {
+                for (int ch = 0; ch < active_channels; ch++) {
+                    fft_equalizer_process_channel(eq, ch, eq->channel_buffers[ch], frames_count);
+                }
             }
         } else {
             int band_count = eq->band_count;

@@ -375,4 +375,13 @@
     <string name="default_soundfont_restored">已恢复内置 MIDI 合成器</string>
     <string name="preamp">前级增益 (Preamp)</string>
     <string name="preamp_gain_format">增益: %1$.1f dB</string>
+    <string name="milkdrop">Milkdrop</string>
+    <string name="gapless_playback">无缝播放 (Gapless)</string>
+    <string name="gapless_playback_desc">消除连续曲目切换时的停顿与淡入音量跌落</string>
+    <string name="replaygain">回放增益 (ReplayGain)</string>
+    <string name="replaygain_desc">读取音频内嵌 ReplayGain 标签以平衡不同曲目的响度</string>
+    <string name="replaygain_off">关闭</string>
+    <string name="replaygain_track">单曲增益 (Track)</string>
+    <string name="replaygain_album">专辑增益 (Album)</string>
+    <string name="replaygain_preamp_format">前级调整: %1$.1f dB</string>
 </resources>

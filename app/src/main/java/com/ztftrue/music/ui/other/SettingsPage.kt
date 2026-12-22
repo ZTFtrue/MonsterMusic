@@ -59,6 +59,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -204,6 +205,7 @@ fun SettingsPage(
     var showSetLanguageDialog by remember { mutableStateOf(false) }
     var showSetWidgetDialog by remember { mutableStateOf(false) }
     var showAutoPlaySetDialog by remember { mutableStateOf(false) }
+    var showReplayGainDialog by remember { mutableStateOf(false) }
     val openDecoderDialog = remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -270,6 +272,12 @@ fun SettingsPage(
                 soundFontPickerLauncher.launch(arrayOf("*/*"))
             },
             onDismiss = { showSoundFontDialog = false }
+        )
+    }
+    if (showReplayGainDialog) {
+        ReplayGainDialog(
+            musicViewModel = musicViewModel,
+            onDismiss = { showReplayGainDialog = false }
         )
     }
 
@@ -631,6 +639,35 @@ fun SettingsPage(
                         onCheckedChange = { value ->
                             musicViewModel.setTrackEffectEnabled(context, value)
                         }
+                    )
+                }
+                item {
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.gapless_playback),
+                        subtitle = stringResource(R.string.gapless_playback_desc),
+                        checked = musicViewModel.gaplessPlaybackEnable.value,
+                        onCheckedChange = { value ->
+                            musicViewModel.setGaplessPlayback(context, value)
+                        }
+                    )
+                }
+                item {
+                    val rgMode = musicViewModel.replayGainMode.intValue
+                    val rgPreamp = musicViewModel.replayGainPreampDb.floatValue
+                    val rgModeLabel = when (rgMode) {
+                        SharedPreferencesUtils.REPLAYGAIN_MODE_TRACK -> stringResource(R.string.replaygain_track)
+                        SharedPreferencesUtils.REPLAYGAIN_MODE_ALBUM -> stringResource(R.string.replaygain_album)
+                        else -> stringResource(R.string.replaygain_off)
+                    }
+                    val rgSubtitle = if (rgMode == SharedPreferencesUtils.REPLAYGAIN_MODE_OFF) {
+                        "$rgModeLabel\n${stringResource(R.string.replaygain_desc)}"
+                    } else {
+                        "$rgModeLabel (${String.format("%.1f", rgPreamp)} dB)\n${stringResource(R.string.replaygain_desc)}"
+                    }
+                    SettingsItem(
+                        title = stringResource(R.string.replaygain),
+                        subtitle = rgSubtitle,
+                        onClick = { showReplayGainDialog = true }
                     )
                 }
                 item {
@@ -1302,6 +1339,114 @@ fun AboutDialog(onDismiss: () -> Unit) {
                             stringResource(id = R.string.confirm),
                             color = MaterialTheme.colorScheme.primary
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+fun ReplayGainDialog(
+    musicViewModel: MusicViewModel,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var selectedMode by remember { mutableIntStateOf(musicViewModel.replayGainMode.intValue) }
+    var preampDb by remember { mutableStateOf(musicViewModel.replayGainPreampDb.floatValue) }
+
+    val options = listOf(
+        SharedPreferencesUtils.REPLAYGAIN_MODE_OFF to stringResource(R.string.replaygain_off),
+        SharedPreferencesUtils.REPLAYGAIN_MODE_TRACK to stringResource(R.string.replaygain_track),
+        SharedPreferencesUtils.REPLAYGAIN_MODE_ALBUM to stringResource(R.string.replaygain_album)
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = true,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(20.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = stringResource(R.string.replaygain),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.replaygain_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                options.forEach { (mode, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { selectedMode = mode }
+                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selectedMode == mode,
+                            onClick = { selectedMode = mode }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = label,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+
+                if (selectedMode != SharedPreferencesUtils.REPLAYGAIN_MODE_OFF) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.replaygain_preamp_format, preampDb),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Slider(
+                        value = preampDb,
+                        onValueChange = { preampDb = (it * 2f).toInt() / 2f },
+                        valueRange = -12.0f..12.0f
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            musicViewModel.setReplayGainConfig(context, selectedMode, preampDb)
+                            onDismiss()
+                        }
+                    ) {
+                        Text(stringResource(R.string.confirm))
                     }
                 }
             }

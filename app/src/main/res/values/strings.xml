@@ -375,4 +375,13 @@
     <string name="default_soundfont_restored">Restored built-in MIDI synthesizer</string>
     <string name="preamp">Preamp</string>
     <string name="preamp_gain_format">Preamp: %1$.1f dB</string>
+    <string name="milkdrop">Milkdrop</string>
+    <string name="gapless_playback">Gapless playback</string>
+    <string name="gapless_playback_desc">Eliminate gaps and fade-in dips between consecutive tracks</string>
+    <string name="replaygain">ReplayGain</string>
+    <string name="replaygain_desc">Normalize playback loudness using embedded ReplayGain tags</string>
+    <string name="replaygain_off">Off</string>
+    <string name="replaygain_track">Track gain</string>
+    <string name="replaygain_album">Album gain</string>
+    <string name="replaygain_preamp_format">Preamp: %1$.1f dB</string>
 </resources>

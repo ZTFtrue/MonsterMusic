@@ -221,18 +221,27 @@ fun VisualizerFullscreenView(
 
         // Active visualizer engine filling 100% of the screen
         val mode = musicViewModel.visualizationMode.value
-        if (mode == "Spectrum") {
-            SpectrumVisualizer(
-                musicViewModel = musicViewModel,
-                modifier = Modifier.fillMaxSize(),
-                maxHeightRatio = if (isLandscape) 0.78f else 0.48f,
-                baseYRatio = if (isLandscape) 0.92f else 0.96f
-            )
-        } else {
-            MatrixRainVisualizer(
-                musicViewModel = musicViewModel,
-                modifier = Modifier.fillMaxSize()
-            )
+        when (mode) {
+            "Spectrum" -> {
+                SpectrumVisualizer(
+                    musicViewModel = musicViewModel,
+                    modifier = Modifier.fillMaxSize(),
+                    maxHeightRatio = if (isLandscape) 0.78f else 0.48f,
+                    baseYRatio = if (isLandscape) 0.92f else 0.96f
+                )
+            }
+            "Milkdrop" -> {
+                MilkdropVisualizer(
+                    musicViewModel = musicViewModel,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            else -> {
+                MatrixRainVisualizer(
+                    musicViewModel = musicViewModel,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         // Top Overlay Header Controls
@@ -331,6 +340,21 @@ fun VisualizerFullscreenView(
                             SharedPreferencesUtils.saveVisualizationMode(context, "Spectrum")
                         },
                         label = { Text(stringResource(R.string.spectrum), fontSize = 11.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = Color.White.copy(alpha = 0.15f),
+                            labelColor = Color.White
+                        )
+                    )
+
+                    FilterChip(
+                        selected = musicViewModel.visualizationMode.value == "Milkdrop",
+                        onClick = {
+                            musicViewModel.visualizationMode.value = "Milkdrop"
+                            SharedPreferencesUtils.saveVisualizationMode(context, "Milkdrop")
+                        },
+                        label = { Text(stringResource(R.string.milkdrop), fontSize = 11.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,

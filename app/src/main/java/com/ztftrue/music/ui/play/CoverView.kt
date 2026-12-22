@@ -156,18 +156,27 @@ fun CoverView(
 
                 if (musicVisualizationEnable.value && isSelected) {
                     val mode = musicViewModel.visualizationMode.value
-                    if (mode == "Spectrum") {
-                        SpectrumVisualizer(
-                            musicViewModel = musicViewModel,
-                            modifier = Modifier.fillMaxSize().clipToBounds(),
-                            maxHeightRatio = 0.48f,
-                            baseYRatio = 0.96f
-                        )
-                    } else {
-                        MatrixRainVisualizer(
-                            musicViewModel = musicViewModel,
-                            modifier = Modifier.fillMaxSize().clipToBounds()
-                        )
+                    when (mode) {
+                        "Spectrum" -> {
+                            SpectrumVisualizer(
+                                musicViewModel = musicViewModel,
+                                modifier = Modifier.fillMaxSize().clipToBounds(),
+                                maxHeightRatio = 0.48f,
+                                baseYRatio = 0.96f
+                            )
+                        }
+                        "Milkdrop" -> {
+                            MilkdropVisualizer(
+                                musicViewModel = musicViewModel,
+                                modifier = Modifier.fillMaxSize().clipToBounds()
+                            )
+                        }
+                        else -> {
+                            MatrixRainVisualizer(
+                                musicViewModel = musicViewModel,
+                                modifier = Modifier.fillMaxSize().clipToBounds()
+                            )
+                        }
                     }
 
                     // Fullscreen Button Overlay

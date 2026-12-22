@@ -85,6 +85,12 @@ typedef struct {
     float preamp_target_gain;
     float preamp_current_gain;
 
+    // ReplayGain
+    int replay_gain_enabled;
+    float replay_gain_db;
+    float replay_gain_target;
+    float replay_gain_current;
+
     // Short fade-in ramp after create/reset to suppress DAC/HAL startup pops
     int fade_in_total;
     int fade_in_pos;
@@ -110,6 +116,7 @@ void biquad_equalizer_set_flanger_params(BiquadEqualizer* eq, int enabled, float
 void biquad_equalizer_set_polyphony_params(BiquadEqualizer* eq, int enabled, int semitones, float detune_cents, float mix);
 void biquad_equalizer_set_delay_params(BiquadEqualizer* eq, int enabled, float delay_time, float feedback, float mix);
 void biquad_equalizer_set_preamp_params(BiquadEqualizer* eq, int enabled, float gain_db);
+void biquad_equalizer_set_replay_gain(BiquadEqualizer* eq, float gain_db);
 
 
 // Processes interleaved PCM directly:

@@ -75,6 +75,7 @@ class EqualizerAudioProcessor : AudioProcessor {
     ): Int
     private external fun setEqualizerTypeNative(handle: Long, type: Int)
     private external fun setPreampNative(handle: Long, enabled: Boolean, gainDb: Float)
+    private external fun setReplayGainNative(handle: Long, gainDb: Float)
     private external fun setBassBoostNative(handle: Long, enabled: Boolean, strength: Float)
     private external fun setVirtualizerNative(handle: Long, enabled: Boolean, strength: Float)
     private external fun setReverbNative(
@@ -216,6 +217,9 @@ class EqualizerAudioProcessor : AudioProcessor {
     private var bypassFadeInPos: Int = 0
 
     var bitPerfectMode: Boolean = false
+    var gaplessMode: Boolean = true
+    private var replayGainDb: Float = 0.0f
+    private var replayGainActive: Boolean = false
 
     private val lock = ReentrantLock()
 
@@ -252,6 +256,7 @@ class EqualizerAudioProcessor : AudioProcessor {
             nativeEqualizerHandle = initNativeEqualizer(allocChannels, Utils.bandsCenter.count(), sampleRate)
             setEqualizerTypeNative(nativeEqualizerHandle, equalizerType)
             setPreampNative(nativeEqualizerHandle, preampActive, preampGainDb)
+            setReplayGainNative(nativeEqualizerHandle, replayGainDb)
             setEchoParamsNative(nativeEqualizerHandle, echoDelay, echoDecay, isWithFeedBack, sampleRate)
             setBassBoostNative(nativeEqualizerHandle, bassBoostActive, bassBoostStrength)
             setVirtualizerNative(nativeEqualizerHandle, virtualizerActive, virtualizerStrength)
@@ -319,7 +324,7 @@ class EqualizerAudioProcessor : AudioProcessor {
         val visCount: Int
         lock.lock()
         try {
-            val activeNow = equalizerActive || echoActive || visualizationAudioActive || preampActive ||
+            val activeNow = equalizerActive || echoActive || visualizationAudioActive || preampActive || replayGainActive ||
                     bassBoostActive || virtualizerActive || reverbActive || chorusActive || flangerActive || polyphonyActive || delayActive
             if (!activeNow) {
                 resultBuffer.put(data)
@@ -470,13 +475,18 @@ class EqualizerAudioProcessor : AudioProcessor {
     override fun flush() {
         lock.lock()
         try {
+            val isNaturalGaplessTransition = gaplessMode && inputEnded
             outputBuffer = EMPTY_BUFFER
             bufferContainer.clear()
             inputEnded = false
-            bypassFadeInPos = 0
-            if (nativeEqualizerHandle != 0L) {
-                resetNativeEqualizer(nativeEqualizerHandle)
-                resetLimiterNative(nativeEqualizerHandle)
+            if (isNaturalGaplessTransition) {
+                bypassFadeInPos = bypassFadeInTotal
+            } else {
+                bypassFadeInPos = 0
+                if (nativeEqualizerHandle != 0L) {
+                    resetNativeEqualizer(nativeEqualizerHandle)
+                    resetLimiterNative(nativeEqualizerHandle)
+                }
             }
         } finally {
             lock.unlock()
@@ -764,6 +774,19 @@ class EqualizerAudioProcessor : AudioProcessor {
             preampGainDb = gainDb.coerceIn(-15.0f, 15.0f)
             if (nativeEqualizerHandle != 0L) {
                 setPreampNative(nativeEqualizerHandle, preampActive, preampGainDb)
+            }
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    fun setReplayGain(gainDb: Float) {
+        lock.lock()
+        try {
+            replayGainDb = gainDb.coerceIn(-24.0f, 15.0f)
+            replayGainActive = kotlin.math.abs(replayGainDb) > 0.01f
+            if (nativeEqualizerHandle != 0L) {
+                setReplayGainNative(nativeEqualizerHandle, replayGainDb)
             }
         } finally {
             lock.unlock()

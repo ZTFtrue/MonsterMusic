@@ -1007,6 +1007,23 @@ fun PlayingPage(
                         }
                     }
                     item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                enabled = musicViewModel.musicVisualizationEnable.value,
+                                selected = musicViewModel.visualizationMode.value == "Milkdrop",
+                                onClick = {
+                                    musicViewModel.visualizationMode.value = "Milkdrop"
+                                    SharedPreferencesUtils.saveVisualizationMode(context, "Milkdrop")
+                                }
+                            )
+                            Text(
+                                text = stringResource(R.string.milkdrop),
+                                Modifier.padding(start = 10.dp),
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                    }
+                    item {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

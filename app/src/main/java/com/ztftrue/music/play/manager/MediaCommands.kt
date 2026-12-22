@@ -132,4 +132,10 @@ object MediaCommands {
     const val KEY_DAC_NAME = "dac_name"
     const val KEY_DAC_SAMPLE_RATES = "dac_sample_rates"
 
+    val COMMAND_UPDATE_REPLAYGAIN = SessionCommand("app.UPDATE_REPLAYGAIN", Bundle.EMPTY)
+    val COMMAND_UPDATE_GAPLESS = SessionCommand("app.UPDATE_GAPLESS", Bundle.EMPTY)
+    const val KEY_REPLAYGAIN_MODE = "replaygain_mode"
+    const val KEY_REPLAYGAIN_PREAMP = "replaygain_preamp"
+    const val KEY_GAPLESS_ENABLE = "gapless_enable"
+
 }

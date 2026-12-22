@@ -56,6 +56,7 @@ import com.ztftrue.music.sqlData.MusicDatabase
 import com.ztftrue.music.sqlData.model.CurrentList
 import com.ztftrue.music.sqlData.model.MusicItem
 import com.ztftrue.music.sqlData.model.PlayConfig
+import com.ztftrue.music.utils.ReplayGainReader
 import com.ztftrue.music.utils.SharedPreferencesUtils
 import com.ztftrue.music.utils.model.AnyListBase
 import kotlinx.coroutines.CompletableDeferred
@@ -178,6 +179,8 @@ class PlayService : MediaLibraryService() {
                 loadLastQueue() // 加载上次播放队列 (确定 currentPlayTrack)
                 loadPlayConfig() // 加载播放配置
                 effectManager.initEffects(currentPlayTrack?.id, exoPlayer)
+                updateGaplessMode()
+                applyReplayGainForTrack(currentPlayTrack)
             }
             // 回到主线程应用到播放器
             applyLoadedDataToPlayer()
@@ -307,6 +310,7 @@ class PlayService : MediaLibraryService() {
             true // 初始 focus 处理
         )
         exoPlayer.setHandleAudioBecomingNoisy(true)
+        exoPlayer.pauseAtEndOfMediaItems = false
         exoPlayer.shuffleOrder = NoShuffleOrder(0)
         exoPlayer.addListener(playerListener)
     }
@@ -344,6 +348,9 @@ class PlayService : MediaLibraryService() {
                 updateWidget(exoPlayer.isPlaying)
                 trackSwitchJob?.cancel()
                 trackSwitchJob = serviceScope.launch {
+                    withContext(Dispatchers.IO) {
+                        applyReplayGainForTrack(nextTrack)
+                    }
                     effectManager.switchTrack(nextTrack.id, exoPlayer)
                     if (effectManager.trackEffectEnabled) {
                         broadcastAudioEffectUpdate()
@@ -681,6 +688,18 @@ class PlayService : MediaLibraryService() {
         }
         // 如果 playCompleted 为 true，则等待当前歌曲播放完毕 (逻辑需在 onMediaItemTransition 中处理标记位)
         broadcastSleepUpdate(0)
+    }
+
+    fun updateGaplessMode() {
+        effectManager.equalizerAudioProcessor.gaplessMode =
+            SharedPreferencesUtils.getGaplessPlayback(this)
+    }
+
+    fun applyReplayGainForTrack(track: MusicItem? = currentPlayTrack) {
+        val mode = SharedPreferencesUtils.getReplayGainMode(this)
+        val preampDb = SharedPreferencesUtils.getReplayGainPreampDb(this)
+        val gainDb = ReplayGainReader.computeGainDb(track?.path, mode, preampDb)
+        effectManager.equalizerAudioProcessor.setReplayGain(gainDb)
     }
 
     private fun updateWidget(isPlaying: Boolean) {

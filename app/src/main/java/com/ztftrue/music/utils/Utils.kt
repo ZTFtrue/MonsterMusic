@@ -256,10 +256,16 @@ object Utils {
             val videoSupportEnable = SharedPreferencesUtils.getVideoSupportEnable(context)
             val bitPerfectUsbEnable = SharedPreferencesUtils.getBitPerfectUsbEnabled(context)
             val decoderMode = SharedPreferencesUtils.getDecoderMode(context)
+            val replayGainMode = SharedPreferencesUtils.getReplayGainMode(context)
+            val replayGainPreampDb = SharedPreferencesUtils.getReplayGainPreampDb(context)
+            val gaplessPlayback = SharedPreferencesUtils.getGaplessPlayback(context)
             withContext(Dispatchers.Main) {
                 musicViewModel.videoSupportEnable.value = videoSupportEnable
                 musicViewModel.bitPerfectUsbEnable.value = bitPerfectUsbEnable
                 musicViewModel.decoderMode.intValue = decoderMode
+                musicViewModel.replayGainMode.intValue = replayGainMode
+                musicViewModel.replayGainPreampDb.floatValue = replayGainPreampDb
+                musicViewModel.gaplessPlaybackEnable.value = gaplessPlayback
                 musicViewModel.scanMode.intValue = scanMode
                 musicViewModel.whitelistFolders.clear()
                 musicViewModel.whitelistFolders.addAll(whitelistFolders)

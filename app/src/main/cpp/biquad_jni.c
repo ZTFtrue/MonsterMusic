@@ -217,6 +217,16 @@ Java_com_ztftrue_music_effects_EqualizerAudioProcessor_setDelayNative(
     biquad_equalizer_set_delay_params(eq, enabled ? 1 : 0, delay_time, feedback, mix);
 }
 
+JNIEXPORT void JNICALL
+Java_com_ztftrue_music_effects_EqualizerAudioProcessor_setReplayGainNative(
+        JNIEnv *env, jobject thiz, jlong handle, jfloat gain_db) {
+    (void)env;
+    (void)thiz;
+    if (handle == 0) return;
+    BiquadEqualizer* eq = (BiquadEqualizer*)(intptr_t)handle;
+    biquad_equalizer_set_replay_gain(eq, gain_db);
+}
+
 // =========================================================================
 
 // Native FFT JNI Methods

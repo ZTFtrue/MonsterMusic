@@ -98,6 +98,8 @@ class PlaySessionCallback(
                 .add(MediaCommands.COMMAND_SET_BIT_PERFECT_ENABLE)
                 .add(MediaCommands.COMMAND_GET_BIT_PERFECT_STATUS)
                 .add(MediaCommands.COMMAND_BIT_PERFECT_STATUS_UPDATE)
+                .add(MediaCommands.COMMAND_UPDATE_REPLAYGAIN)
+                .add(MediaCommands.COMMAND_UPDATE_GAPLESS)
                 .build()
 
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -137,6 +139,19 @@ class PlaySessionCallback(
                 val enable = args.getBoolean(MediaCommands.KEY_BIT_PERFECT_ENABLE, false)
                 usbDacManager.setBitPerfectEnabled(enable)
                 service.broadcastBitPerfectStatusUpdate()
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+
+            MediaCommands.COMMAND_UPDATE_REPLAYGAIN.customAction -> {
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    service.applyReplayGainForTrack()
+                    future.set(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                return future
+            }
+
+            MediaCommands.COMMAND_UPDATE_GAPLESS.customAction -> {
+                service.updateGaplessMode()
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
 

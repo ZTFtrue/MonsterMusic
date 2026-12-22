@@ -289,6 +289,9 @@ class MusicViewModel : ViewModel() {
     var showFirstScanSetupDialog = mutableStateOf(false)
     var videoSupportEnable = mutableStateOf(false)
     var decoderMode = mutableIntStateOf(1)
+    var replayGainMode = mutableIntStateOf(0)
+    var replayGainPreampDb = mutableFloatStateOf(0.0f)
+    var gaplessPlaybackEnable = mutableStateOf(true)
     var bitPerfectUsbEnable = mutableStateOf(false)
     var bitPerfectActive = mutableStateOf(false)
     var bitPerfectStatus = mutableStateOf("")
@@ -2083,6 +2086,27 @@ class MusicViewModel : ViewModel() {
     fun setDecoderMode(context: Context, mode: Int) {
         decoderMode.intValue = mode
         SharedPreferencesUtils.saveDecoderMode(context, mode)
+    }
+
+    fun setReplayGainConfig(context: Context, mode: Int, preampDb: Float) {
+        replayGainMode.intValue = mode
+        replayGainPreampDb.floatValue = preampDb.coerceIn(-12.0f, 12.0f)
+        SharedPreferencesUtils.saveReplayGainMode(context, mode)
+        SharedPreferencesUtils.saveReplayGainPreampDb(context, replayGainPreampDb.floatValue)
+        val bundle = Bundle().apply {
+            putInt(MediaCommands.KEY_REPLAYGAIN_MODE, mode)
+            putFloat(MediaCommands.KEY_REPLAYGAIN_PREAMP, replayGainPreampDb.floatValue)
+        }
+        browser?.sendCustomCommand(MediaCommands.COMMAND_UPDATE_REPLAYGAIN, bundle)
+    }
+
+    fun setGaplessPlayback(context: Context, enabled: Boolean) {
+        gaplessPlaybackEnable.value = enabled
+        SharedPreferencesUtils.saveGaplessPlayback(context, enabled)
+        val bundle = Bundle().apply {
+            putBoolean(MediaCommands.KEY_GAPLESS_ENABLE, enabled)
+        }
+        browser?.sendCustomCommand(MediaCommands.COMMAND_UPDATE_GAPLESS, bundle)
     }
 
     fun setBitPerfectUsbEnable(context: Context, enable: Boolean) {

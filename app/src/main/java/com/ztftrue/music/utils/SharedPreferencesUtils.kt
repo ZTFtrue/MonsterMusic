@@ -621,4 +621,41 @@ object SharedPreferencesUtils {
         return context.getSharedPreferences("play_config", Context.MODE_PRIVATE)
             .getString("soundfont_path", null)
     }
+
+    const val REPLAYGAIN_MODE_OFF = 0
+    const val REPLAYGAIN_MODE_TRACK = 1
+    const val REPLAYGAIN_MODE_ALBUM = 2
+
+    fun saveReplayGainMode(context: Context, mode: Int) {
+        context.getSharedPreferences("play_config", Context.MODE_PRIVATE).edit {
+            putInt("replaygain_mode", mode)
+        }
+    }
+
+    fun getReplayGainMode(context: Context): Int {
+        return context.getSharedPreferences("play_config", Context.MODE_PRIVATE)
+            .getInt("replaygain_mode", REPLAYGAIN_MODE_OFF)
+    }
+
+    fun saveReplayGainPreampDb(context: Context, preampDb: Float) {
+        context.getSharedPreferences("play_config", Context.MODE_PRIVATE).edit {
+            putFloat("replaygain_preamp_db", preampDb.coerceIn(-12.0f, 12.0f))
+        }
+    }
+
+    fun getReplayGainPreampDb(context: Context): Float {
+        return context.getSharedPreferences("play_config", Context.MODE_PRIVATE)
+            .getFloat("replaygain_preamp_db", 0.0f)
+    }
+
+    fun saveGaplessPlayback(context: Context, enabled: Boolean) {
+        context.getSharedPreferences("play_config", Context.MODE_PRIVATE).edit {
+            putBoolean("gapless_playback", enabled)
+        }
+    }
+
+    fun getGaplessPlayback(context: Context): Boolean {
+        return context.getSharedPreferences("play_config", Context.MODE_PRIVATE)
+            .getBoolean("gapless_playback", true)
+    }
 }
