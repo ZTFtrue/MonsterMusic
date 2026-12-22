@@ -26,7 +26,7 @@ public final class SafeFfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAu
 
   private static final String TAG = "SafeFfmpegAudioRenderer";
   private static final int NUM_BUFFERS = 16;
-  private static final int DEFAULT_INPUT_BUFFER_SIZE = 5760;
+  private static final int DEFAULT_INPUT_BUFFER_SIZE = 65536;
 
   public SafeFfmpegAudioRenderer() {
     this(null, null, new AudioProcessor[0]);

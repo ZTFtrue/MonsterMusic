@@ -192,9 +192,6 @@ class AudioEffectManager(private val context: Context) {
         if (exoPlayer != null) {
             applyPlaybackParameters(exoPlayer)
         }
-
-        // 7. Reset Limiter
-        equalizerAudioProcessor.resetLimiter()
     }
 
     suspend fun switchTrack(trackId: Long, exoPlayer: ExoPlayer?) = withContext(Dispatchers.IO) {

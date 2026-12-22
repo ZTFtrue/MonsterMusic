@@ -508,7 +508,9 @@ void biquad_equalizer_configure_band(BiquadEqualizer* eq, int channel, int band,
 
     eq->band_gains_db[band] = gainDB;
     eq->band_center_freqs[band] = center_freq;
-    biquad_equalizer_update_fft_gains(eq);
+    if (eq->eq_type == EQ_TYPE_FFT) {
+        biquad_equalizer_update_fft_gains(eq);
+    }
 }
 
 void biquad_equalizer_set_echo_params(BiquadEqualizer* eq, float delay_time, float decay, int feedback, float sample_rate) {
@@ -516,13 +518,17 @@ void biquad_equalizer_set_echo_params(BiquadEqualizer* eq, float delay_time, flo
     for (int ch = 0; ch < eq->channel_count; ch++) {
         echo_delay_set_params(&eq->channel_delays[ch], delay_time, decay, feedback, sample_rate);
     }
-    biquad_equalizer_reset_limiter(eq);
 }
 
 void biquad_equalizer_set_type(BiquadEqualizer* eq, int type) {
     if (!eq) return;
-    eq->eq_type = (type == EQ_TYPE_FFT) ? EQ_TYPE_FFT : EQ_TYPE_IIR;
-    biquad_equalizer_reset_limiter(eq);
+    int new_type = (type == EQ_TYPE_FFT) ? EQ_TYPE_FFT : EQ_TYPE_IIR;
+    if (eq->eq_type != new_type) {
+        eq->eq_type = new_type;
+        if (new_type == EQ_TYPE_FFT) {
+            biquad_equalizer_update_fft_gains(eq);
+        }
+    }
 }
 
 void biquad_equalizer_set_preamp_params(BiquadEqualizer* eq, int enabled, float gain_db) {
@@ -532,49 +538,41 @@ void biquad_equalizer_set_preamp_params(BiquadEqualizer* eq, int enabled, float 
     eq->preamp_enabled = enabled ? 1 : 0;
     eq->preamp_gain_db = gain_db;
     eq->preamp_target_gain = eq->preamp_enabled ? powf(10.0f, gain_db / 20.0f) : 1.0f;
-    biquad_equalizer_reset_limiter(eq);
 }
 
 void biquad_equalizer_set_bass_boost_params(BiquadEqualizer* eq, int enabled, float strength) {
     if (!eq || !eq->bass_boost) return;
     bass_boost_set_params(eq->bass_boost, enabled, strength, eq->sample_rate);
-    biquad_equalizer_reset_limiter(eq);
 }
 
 void biquad_equalizer_set_virtualizer_params(BiquadEqualizer* eq, int enabled, float strength) {
     if (!eq || !eq->virtualizer) return;
     virtualizer_set_params(eq->virtualizer, enabled, strength, eq->sample_rate);
-    biquad_equalizer_reset_limiter(eq);
 }
 
 void biquad_equalizer_set_reverb_params(BiquadEqualizer* eq, int enabled, float room_size, float damping, float mix) {
     if (!eq || !eq->reverb) return;
     reverb_set_params(eq->reverb, enabled, room_size, damping, mix, eq->sample_rate);
-    biquad_equalizer_reset_limiter(eq);
 }
 
 void biquad_equalizer_set_chorus_params(BiquadEqualizer* eq, int enabled, float rate, float depth, float mix) {
     if (!eq || !eq->chorus) return;
     chorus_set_params(eq->chorus, enabled, rate, depth, mix, eq->sample_rate);
-    biquad_equalizer_reset_limiter(eq);
 }
 
 void biquad_equalizer_set_flanger_params(BiquadEqualizer* eq, int enabled, float rate, float depth, float feedback, float mix) {
     if (!eq || !eq->flanger) return;
     flanger_set_params(eq->flanger, enabled, rate, depth, feedback, mix, eq->sample_rate);
-    biquad_equalizer_reset_limiter(eq);
 }
 
 void biquad_equalizer_set_polyphony_params(BiquadEqualizer* eq, int enabled, int semitones, float detune_cents, float mix) {
     if (!eq || !eq->polyphony) return;
     polyphony_set_params(eq->polyphony, enabled, semitones, detune_cents, mix, eq->sample_rate);
-    biquad_equalizer_reset_limiter(eq);
 }
 
 void biquad_equalizer_set_delay_params(BiquadEqualizer* eq, int enabled, float delay_time, float feedback, float mix) {
     if (!eq || !eq->delay) return;
     delay_set_params(eq->delay, enabled, delay_time, feedback, mix, eq->sample_rate);
-    biquad_equalizer_reset_limiter(eq);
 }
 
 static void fft_equalizer_ensure_fifo_capacity(BiquadEqualizer* eq, int max_needed) {
@@ -913,8 +911,10 @@ void biquad_equalizer_process_pcm(
 
     if (any_effect_active) {
         const float sr = (eq->sample_rate > 0.0f) ? eq->sample_rate : 44100.0f;
-        const float attack_coeff = 1.0f - expf(-1.0f / (0.002f * sr));   // ~2 ms smooth attack
-        const float release_coeff = 1.0f - expf(-1.0f / (0.250f * sr)); // ~250 ms smooth release
+        // Fast attack (~0.5 ms) + fast transient recovery (~50 ms) prevents audible pumping ("忽大忽小")
+        // after isolated peaks, while soft_clip_optimized below catches sub-millisecond spikes.
+        const float attack_coeff = 1.0f - expf(-1.0f / (0.0005f * sr));
+        const float release_coeff = 1.0f - expf(-1.0f / (0.050f * sr));
         float env = eq->limiter_envelope;
         if (env < 1.0f) env = 1.0f;
 

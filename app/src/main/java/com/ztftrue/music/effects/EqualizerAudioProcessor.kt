@@ -315,49 +315,61 @@ class EqualizerAudioProcessor : AudioProcessor {
         val sampleCountTotal = length / bytesPerSample
         val framesCount = sampleCountTotal / channelCount
 
-        if (changeDb) {
-            lock.lock()
-            try {
+        val visBuffer: FloatArray?
+        val visCount: Int
+        lock.lock()
+        try {
+            val activeNow = equalizerActive || echoActive || visualizationAudioActive || preampActive ||
+                    bassBoostActive || virtualizerActive || reverbActive || chorusActive || flangerActive || polyphonyActive || delayActive
+            if (!activeNow) {
+                resultBuffer.put(data)
+                resultBuffer.flip()
+                applyBypassFadeIn(resultBuffer, length)
+                return
+            }
+
+            if (changeDb) {
                 // Do not wipe IIR/FFT filter buffers mid-stream; updating coefficients in place
                 // avoids step discontinuities (audible pops/clicks) when switching tracks or presets.
                 changeDb = false
-            } finally {
-                lock.unlock()
             }
-        }
 
-        // Process PCM directly in Native C
-        val visBuffer = if (visualizationAudioActive) visPcmBuffer else null
-        val directInput = if (!data.isDirect) {
-            if (directInputBuffer.capacity() < length) {
-                directInputBuffer = ByteBuffer.allocateDirect(length + BUFFER_HEADROOM).order(ByteOrder.nativeOrder())
+            // Process PCM directly in Native C
+            visBuffer = if (visualizationAudioActive) visPcmBuffer else null
+            val directInput = if (!data.isDirect) {
+                if (directInputBuffer.capacity() < length) {
+                    directInputBuffer = ByteBuffer.allocateDirect(length + BUFFER_HEADROOM).order(ByteOrder.nativeOrder())
+                }
+                directInputBuffer.clear()
+                val pos = data.position()
+                directInputBuffer.put(data)
+                data.position(pos)
+                directInputBuffer.flip()
+                directInputBuffer
+            } else if (data.position() != 0) {
+                data.slice().order(ByteOrder.nativeOrder())
+            } else {
+                data
             }
-            directInputBuffer.clear()
-            val pos = data.position()
-            directInputBuffer.put(data)
-            data.position(pos)
-            directInputBuffer.flip()
-            directInputBuffer
-        } else if (data.position() != 0) {
-            data.slice().order(ByteOrder.nativeOrder())
-        } else {
-            data
-        }
-        val visCount = if (nativeEqualizerHandle != 0L) {
-            processPcmDirectNative(
-                nativeEqualizerHandle,
-                directInput,
-                resultBuffer,
-                framesCount,
-                channelCount,
-                encoding,
-                equalizerActive,
-                echoActive,
-                visBuffer
-            )
-        } else {
-            resultBuffer.put(directInput)
-            0
+            visCount = if (nativeEqualizerHandle != 0L) {
+                processPcmDirectNative(
+                    nativeEqualizerHandle,
+                    directInput,
+                    resultBuffer,
+                    framesCount,
+                    channelCount,
+                    encoding,
+                    equalizerActive,
+                    echoActive,
+                    visBuffer
+                )
+            } else {
+                resultBuffer.put(directInput)
+                0
+            }
+            bypassFadeInPos = (bypassFadeInPos + framesCount).coerceAtMost(bypassFadeInTotal)
+        } finally {
+            lock.unlock()
         }
         data.position(data.limit())
 
@@ -501,9 +513,6 @@ class EqualizerAudioProcessor : AudioProcessor {
                 if (active) {
                     restoreBands()
                 }
-                if (nativeEqualizerHandle != 0L) {
-                    resetLimiterNative(nativeEqualizerHandle)
-                }
             } finally {
                 lock.unlock()
             }
@@ -514,9 +523,6 @@ class EqualizerAudioProcessor : AudioProcessor {
         lock.lock()
         try {
             echoActive = active
-            if (nativeEqualizerHandle != 0L) {
-                resetLimiterNative(nativeEqualizerHandle)
-            }
         } finally {
             lock.unlock()
         }
@@ -533,7 +539,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             equalizerType = type
             if (nativeEqualizerHandle != 0L) {
                 setEqualizerTypeNative(nativeEqualizerHandle, type)
-                resetLimiterNative(nativeEqualizerHandle)
             }
         } finally {
             lock.unlock()
@@ -549,9 +554,6 @@ class EqualizerAudioProcessor : AudioProcessor {
                 gainDBArray[index] = value
                 gainDBAbsArray[index] = 10.0.pow(value.toDouble() / 20.0).toFloat()
                 configureBandFilter(index, value)
-                if (nativeEqualizerHandle != 0L) {
-                    resetLimiterNative(nativeEqualizerHandle)
-                }
                 changeDb = true
             }
         } finally {
@@ -570,9 +572,6 @@ class EqualizerAudioProcessor : AudioProcessor {
                 configureBandFilter(i, 0)
             }
 
-            if (nativeEqualizerHandle != 0L) {
-                resetLimiterNative(nativeEqualizerHandle)
-            }
             changeDb = true
             return true
         } finally {
@@ -586,9 +585,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             this.Q = value
             if (needChange) {
                 restoreBands()
-                if (nativeEqualizerHandle != 0L) {
-                    resetLimiterNative(nativeEqualizerHandle)
-                }
                 changeDb = true
             }
         } finally {
@@ -626,7 +622,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             if (nativeEqualizerHandle != 0L && outputAudioFormat.sampleRate > 0) {
                 val sampleRate = outputAudioFormat.sampleRate.toFloat()
                 setEchoParamsNative(nativeEqualizerHandle, echoDelay, echoDecay, isWithFeedBack, sampleRate)
-                resetLimiterNative(nativeEqualizerHandle)
             }
         } finally {
             lock.unlock()
@@ -643,19 +638,16 @@ class EqualizerAudioProcessor : AudioProcessor {
         if (outputAudioFormat.sampleRate > 0 && nativeEqualizerHandle != 0L) {
             val freq = Utils.bandsCenter[index]
             val rate = outputAudioFormat.sampleRate.toFloat()
-            val targetChannels = maxOf(inputAudioFormat.channelCount, 2)
-            for (ch in 0 until targetChannels) {
-                configureBandNative(
-                    nativeEqualizerHandle,
-                    ch,
-                    index,
-                    FILTER_TYPE_PEAK,
-                    freq,
-                    rate,
-                    Q,
-                    value.toFloat()
-                )
-            }
+            configureBandNative(
+                nativeEqualizerHandle,
+                -1,
+                index,
+                FILTER_TYPE_PEAK,
+                freq,
+                rate,
+                Q,
+                value.toFloat()
+            )
         }
     }
 
@@ -666,7 +658,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             bassBoostStrength = strength
             if (nativeEqualizerHandle != 0L) {
                 setBassBoostNative(nativeEqualizerHandle, enabled, strength)
-                resetLimiterNative(nativeEqualizerHandle)
             }
         } finally {
             lock.unlock()
@@ -680,7 +671,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             virtualizerStrength = strength
             if (nativeEqualizerHandle != 0L) {
                 setVirtualizerNative(nativeEqualizerHandle, enabled, strength)
-                resetLimiterNative(nativeEqualizerHandle)
             }
         } finally {
             lock.unlock()
@@ -700,7 +690,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             reverbMix = mix
             if (nativeEqualizerHandle != 0L) {
                 setReverbNative(nativeEqualizerHandle, enabled, roomSize, damping, mix)
-                resetLimiterNative(nativeEqualizerHandle)
             }
         } finally {
             lock.unlock()
@@ -716,7 +705,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             chorusMix = mix
             if (nativeEqualizerHandle != 0L) {
                 setChorusNative(nativeEqualizerHandle, enabled, rate, depth, mix)
-                resetLimiterNative(nativeEqualizerHandle)
             }
         } finally {
             lock.unlock()
@@ -733,7 +721,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             flangerMix = mix
             if (nativeEqualizerHandle != 0L) {
                 setFlangerNative(nativeEqualizerHandle, enabled, rate, depth, feedback, mix)
-                resetLimiterNative(nativeEqualizerHandle)
             }
         } finally {
             lock.unlock()
@@ -749,7 +736,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             polyphonyMix = mix
             if (nativeEqualizerHandle != 0L) {
                 setPolyphonyNative(nativeEqualizerHandle, enabled, semitones, detuneCents, mix)
-                resetLimiterNative(nativeEqualizerHandle)
             }
         } finally {
             lock.unlock()
@@ -765,7 +751,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             delayEffectMix = mix
             if (nativeEqualizerHandle != 0L) {
                 setDelayNative(nativeEqualizerHandle, enabled, delayTime, feedback, mix)
-                resetLimiterNative(nativeEqualizerHandle)
             }
         } finally {
             lock.unlock()
@@ -779,7 +764,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             preampGainDb = gainDb.coerceIn(-15.0f, 15.0f)
             if (nativeEqualizerHandle != 0L) {
                 setPreampNative(nativeEqualizerHandle, preampActive, preampGainDb)
-                resetLimiterNative(nativeEqualizerHandle)
             }
         } finally {
             lock.unlock()
