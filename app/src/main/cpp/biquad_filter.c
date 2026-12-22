@@ -366,7 +366,7 @@ BiquadEqualizer* biquad_equalizer_create(int channel_count, int band_count, floa
     eq->preamp_gain_db = 0.0f;
     eq->preamp_target_gain = 1.0f;
     eq->preamp_current_gain = 1.0f;
-    eq->fade_in_total = (int)(eq->sample_rate * 0.005f);
+    eq->fade_in_total = (int)(eq->sample_rate * 0.020f);
     if (eq->fade_in_total < 1) eq->fade_in_total = 1;
     eq->fade_in_pos = 0;
 
@@ -476,7 +476,7 @@ void biquad_equalizer_reset(BiquadEqualizer* eq) {
     if (eq->polyphony) polyphony_reset(eq->polyphony);
     if (eq->delay) delay_reset(eq->delay);
     eq->preamp_current_gain = eq->preamp_enabled ? eq->preamp_target_gain : 1.0f;
-    eq->fade_in_total = (int)(eq->sample_rate * 0.005f);
+    eq->fade_in_total = (int)(eq->sample_rate * 0.020f);
     if (eq->fade_in_total < 1) eq->fade_in_total = 1;
     eq->fade_in_pos = 0;
     biquad_equalizer_reset_limiter(eq);

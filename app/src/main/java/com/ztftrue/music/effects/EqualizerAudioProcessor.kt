@@ -212,6 +212,8 @@ class EqualizerAudioProcessor : AudioProcessor {
     private val minVisIntervalNs = 8_000_000L // ~125 FPS throttle for responsive high refresh rate screens
     private var directInputBuffer = EMPTY_BUFFER
     private var currentSampleRate: Int = 44100
+    private var bypassFadeInTotal: Int = 0
+    private var bypassFadeInPos: Int = 0
 
     var bitPerfectMode: Boolean = false
 
@@ -230,6 +232,8 @@ class EqualizerAudioProcessor : AudioProcessor {
         this.inputAudioFormat = inputAudioFormat
         this.outputAudioFormat = inputAudioFormat
         this.currentSampleRate = inputAudioFormat.sampleRate
+        this.bypassFadeInTotal = (inputAudioFormat.sampleRate * 0.020f).toInt().coerceAtLeast(1)
+        this.bypassFadeInPos = 0
 
         val frameSize = inputAudioFormat.bytesPerFrame
         val initialSize = inputAudioFormat.sampleRate * frameSize / 5
@@ -301,6 +305,7 @@ class EqualizerAudioProcessor : AudioProcessor {
         if (!needsProcessing) {
             resultBuffer.put(data)
             resultBuffer.flip()
+            applyBypassFadeIn(resultBuffer, length)
             return
         }
 
@@ -362,6 +367,34 @@ class EqualizerAudioProcessor : AudioProcessor {
         // Process visualization
         if (visualizationAudioActive && visBuffer != null && visCount > 0) {
             processVisualization(visBuffer, visCount)
+        }
+    }
+
+    private fun applyBypassFadeIn(buffer: ByteBuffer, byteLength: Int) {
+        if (bypassFadeInPos >= bypassFadeInTotal || byteLength <= 0) return
+        val channelCount = inputAudioFormat.channelCount
+        if (channelCount <= 0) return
+        val isFloat = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+        val bytesPerFrame = channelCount * (if (isFloat) 4 else 2)
+        if (bytesPerFrame <= 0) return
+        val frames = byteLength / bytesPerFrame
+        val invTotal = 1.0f / bypassFadeInTotal.toFloat()
+        for (f in 0 until frames) {
+            if (bypassFadeInPos >= bypassFadeInTotal) break
+            val ramp = bypassFadeInPos * invTotal
+            val frameOffset = f * bytesPerFrame
+            for (ch in 0 until channelCount) {
+                if (isFloat) {
+                    val idx = frameOffset + ch * 4
+                    val v = buffer.getFloat(idx)
+                    buffer.putFloat(idx, v * ramp)
+                } else {
+                    val idx = frameOffset + ch * 2
+                    val v = buffer.getShort(idx)
+                    buffer.putShort(idx, (v * ramp).toInt().toShort())
+                }
+            }
+            bypassFadeInPos++
         }
     }
 
@@ -428,6 +461,7 @@ class EqualizerAudioProcessor : AudioProcessor {
             outputBuffer = EMPTY_BUFFER
             bufferContainer.clear()
             inputEnded = false
+            bypassFadeInPos = 0
             if (nativeEqualizerHandle != 0L) {
                 resetNativeEqualizer(nativeEqualizerHandle)
                 resetLimiterNative(nativeEqualizerHandle)
