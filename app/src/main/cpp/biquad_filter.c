@@ -912,40 +912,41 @@ void biquad_equalizer_process_pcm(
         (eq->virtualizer && eq->virtualizer->enabled);
 
     if (any_effect_active) {
-        // Find unified peak amplitude across ALL active channels
-        float peak_val = 0.0f;
-        for (int ch = 0; ch < active_channels; ch++) {
-            float* samples = eq->channel_buffers[ch];
-            for (int i = 0; i < frames_count; i++) {
-                float val = samples[i];
+        const float sr = (eq->sample_rate > 0.0f) ? eq->sample_rate : 44100.0f;
+        const float attack_coeff = 1.0f - expf(-1.0f / (0.002f * sr));   // ~2 ms smooth attack
+        const float release_coeff = 1.0f - expf(-1.0f / (0.250f * sr)); // ~250 ms smooth release
+        float env = eq->limiter_envelope;
+        if (env < 1.0f) env = 1.0f;
+
+        for (int i = 0; i < frames_count; i++) {
+            float frame_peak = 0.0f;
+            for (int ch = 0; ch < active_channels; ch++) {
+                float val = eq->channel_buffers[ch][i];
                 if (isnan(val) || isinf(val)) {
-                    samples[i] = 0.0f;
+                    eq->channel_buffers[ch][i] = 0.0f;
                     val = 0.0f;
                 }
                 float abs_val = fabsf(val);
-                if (abs_val > peak_val) peak_val = abs_val;
+                if (abs_val > frame_peak) frame_peak = abs_val;
             }
-        }
 
-        // Track maximum value resulting from soft_clip & audio processing across all channels
-        if (peak_val > eq->limiter_envelope) {
-            eq->limiter_envelope = peak_val;
-        }
-        for (int ch = 0; ch < eq->channel_count; ch++) {
-            if (eq->limiter_envelope > eq->channel_maxs[ch]) {
-                eq->channel_maxs[ch] = eq->limiter_envelope;
+            float target_env = (frame_peak > 1.0f) ? frame_peak : 1.0f;
+            if (target_env > env) {
+                env += (target_env - env) * attack_coeff;
+            } else {
+                env += (target_env - env) * release_coeff;
             }
-        }
+            if (env < 1.0f) env = 1.0f;
 
-        // Scale based on this maximum value until a reconfiguration or other relevant event occurs
-        if (eq->limiter_envelope > 1.0f) {
-            float inv_max = 1.0f / eq->limiter_envelope;
+            float inv_env = (env > 1.0f) ? (1.0f / env) : 1.0f;
             for (int ch = 0; ch < active_channels; ch++) {
-                float* samples = eq->channel_buffers[ch];
-                for (int i = 0; i < frames_count; i++) {
-                    samples[i] *= inv_max;
-                }
+                eq->channel_buffers[ch][i] = soft_clip_optimized(eq->channel_buffers[ch][i] * inv_env);
             }
+        }
+
+        eq->limiter_envelope = env;
+        for (int ch = 0; ch < eq->channel_count; ch++) {
+            eq->channel_maxs[ch] = env;
         }
     }
 
