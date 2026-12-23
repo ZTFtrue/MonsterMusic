@@ -49,7 +49,9 @@ typedef struct {
     int eq_type;              // 0 = IIR, 1 = FFT
     BiquadFilter* filters;    // channel_count * band_count
     float* channel_maxs;      // [channel_count]
-    float limiter_envelope;   // Stereo-linked peak limiter envelope with release decay
+    float limiter_envelope;   // Stereo-linked peak limiter envelope with hold + slow release
+    int limiter_hold_counter; // Remaining hold frames before limiter release begins
+    float eq_headroom_current;// Smoothed automatic EQ headroom gain
     float** channel_buffers;  // [channel_count][buffer_capacity]
     int buffer_capacity;
     EchoDelay* channel_delays;// [channel_count]

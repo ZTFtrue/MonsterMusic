@@ -218,6 +218,7 @@ class EqualizerAudioProcessor : AudioProcessor {
 
     var bitPerfectMode: Boolean = false
     var gaplessMode: Boolean = true
+    var trackEffectMode: Boolean = false
     private var replayGainDb: Float = 0.0f
     private var replayGainActive: Boolean = false
 
@@ -475,7 +476,7 @@ class EqualizerAudioProcessor : AudioProcessor {
     override fun flush() {
         lock.lock()
         try {
-            val isNaturalGaplessTransition = gaplessMode && inputEnded
+            val isNaturalGaplessTransition = gaplessMode && inputEnded && !trackEffectMode
             outputBuffer = EMPTY_BUFFER
             bufferContainer.clear()
             inputEnded = false

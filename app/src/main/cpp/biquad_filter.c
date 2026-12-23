@@ -23,7 +23,6 @@ void biquad_reset(BiquadFilter* filter) {
 
 void biquad_configure(BiquadFilter* filter, int type, float center_freq, float sample_rate, float Q, float gainDB) {
     if (!filter || sample_rate <= 0.0f) return;
-    biquad_reset(filter);
     if (Q <= 0.0f) {
         Q = 1e-9f;
     }
@@ -370,6 +369,8 @@ BiquadEqualizer* biquad_equalizer_create(int channel_count, int band_count, floa
     eq->replay_gain_db = 0.0f;
     eq->replay_gain_target = 1.0f;
     eq->replay_gain_current = 1.0f;
+    eq->limiter_hold_counter = 0;
+    eq->eq_headroom_current = 1.0f;
     eq->fade_in_total = (int)(eq->sample_rate * 0.020f);
     if (eq->fade_in_total < 1) eq->fade_in_total = 1;
     eq->fade_in_pos = 0;
@@ -481,6 +482,7 @@ void biquad_equalizer_reset(BiquadEqualizer* eq) {
     if (eq->delay) delay_reset(eq->delay);
     eq->preamp_current_gain = eq->preamp_enabled ? eq->preamp_target_gain : 1.0f;
     eq->replay_gain_current = eq->replay_gain_enabled ? eq->replay_gain_target : 1.0f;
+    eq->eq_headroom_current = 1.0f;
     eq->fade_in_total = (int)(eq->sample_rate * 0.020f);
     if (eq->fade_in_total < 1) eq->fade_in_total = 1;
     eq->fade_in_pos = 0;
@@ -490,6 +492,7 @@ void biquad_equalizer_reset(BiquadEqualizer* eq) {
 void biquad_equalizer_reset_limiter(BiquadEqualizer* eq) {
     if (!eq) return;
     eq->limiter_envelope = 1.0f;
+    eq->limiter_hold_counter = 0;
     if (eq->channel_maxs) {
         for (int ch = 0; ch < eq->channel_count; ch++) {
             eq->channel_maxs[ch] = 1.0f;
@@ -897,8 +900,26 @@ void biquad_equalizer_process_pcm(
         }
     }
 
-    // 3. Apply Equalizer (if active)
+    // 3. Apply Equalizer (if active) with smooth automatic positive-gain headroom
     if (eq_active) {
+        float max_pos_db = 0.0f;
+        for (int b = 0; b < eq->band_count; b++) {
+            if (eq->band_gains_db[b] > max_pos_db) {
+                max_pos_db = eq->band_gains_db[b];
+            }
+        }
+        float target_headroom = (max_pos_db > 0.5f) ? powf(10.0f, (-0.65f * max_pos_db) / 20.0f) : 1.0f;
+        if (fabsf(target_headroom - 1.0f) > 1e-4f || fabsf(eq->eq_headroom_current - 1.0f) > 1e-4f) {
+            float hg = eq->eq_headroom_current;
+            for (int i = 0; i < frames_count; i++) {
+                hg += (target_headroom - hg) * 0.005f;
+                for (int ch = 0; ch < active_channels; ch++) {
+                    eq->channel_buffers[ch][i] *= hg;
+                }
+            }
+            eq->eq_headroom_current = hg;
+        }
+
         if (eq->eq_type == EQ_TYPE_FFT) {
             int max_needed = frames_count + eq->hop_size + 512;
             for (int ch = 0; ch < active_channels; ch++) {
@@ -1007,40 +1028,49 @@ void biquad_equalizer_process_pcm(
         (eq->virtualizer && eq->virtualizer->enabled);
 
     if (any_effect_active) {
-        // Find unified peak amplitude across ALL active channels
-        float peak_val = 0.0f;
-        for (int ch = 0; ch < active_channels; ch++) {
-            float* samples = eq->channel_buffers[ch];
-            for (int i = 0; i < frames_count; i++) {
-                float val = samples[i];
+        const float sr = (eq->sample_rate > 0.0f) ? eq->sample_rate : 44100.0f;
+        const int hold_samples = (int)(0.400f * sr); // 400 ms hold prevents beat-to-beat pumping
+        const float release_coeff = 1.0f - expf(-1.0f / (1.500f * sr)); // 1.5 s smooth recovery
+        float env = eq->limiter_envelope;
+        if (env < 1.0f) env = 1.0f;
+        int hold = eq->limiter_hold_counter;
+
+        // Per-sample instantaneous attack (0 lag -> strictly <= 1.0, zero clipping/distortion)
+        // + 400 ms hold + 1.5 s slow release (prevents permanent ducking after an opening spike)
+        for (int i = 0; i < frames_count; i++) {
+            float frame_peak = 0.0f;
+            for (int ch = 0; ch < active_channels; ch++) {
+                float val = eq->channel_buffers[ch][i];
                 if (isnan(val) || isinf(val)) {
-                    samples[i] = 0.0f;
+                    eq->channel_buffers[ch][i] = 0.0f;
                     val = 0.0f;
                 }
                 float abs_val = fabsf(val);
-                if (abs_val > peak_val) peak_val = abs_val;
+                if (abs_val > frame_peak) frame_peak = abs_val;
             }
-        }
 
-        // Track maximum value across all channels without waveshaper clipping or release pumping
-        if (peak_val > eq->limiter_envelope) {
-            eq->limiter_envelope = peak_val;
-        }
-        for (int ch = 0; ch < eq->channel_count; ch++) {
-            if (eq->limiter_envelope > eq->channel_maxs[ch]) {
-                eq->channel_maxs[ch] = eq->limiter_envelope;
+            if (frame_peak > env) {
+                env = frame_peak;
+                hold = hold_samples;
+            } else if (hold > 0) {
+                hold--;
+            } else if (env > 1.0f) {
+                env += (1.0f - env) * release_coeff;
+                if (env < 1.0001f) env = 1.0f;
             }
-        }
 
-        // Linearly scale down when peak exceeds 1.0f to prevent distortion
-        if (eq->limiter_envelope > 1.0f) {
-            float inv_max = 1.0f / eq->limiter_envelope;
-            for (int ch = 0; ch < active_channels; ch++) {
-                float* samples = eq->channel_buffers[ch];
-                for (int i = 0; i < frames_count; i++) {
-                    samples[i] *= inv_max;
+            if (env > 1.0f) {
+                float inv_env = 1.0f / env;
+                for (int ch = 0; ch < active_channels; ch++) {
+                    eq->channel_buffers[ch][i] *= inv_env;
                 }
             }
+        }
+
+        eq->limiter_envelope = env;
+        eq->limiter_hold_counter = hold;
+        for (int ch = 0; ch < eq->channel_count; ch++) {
+            eq->channel_maxs[ch] = env;
         }
     }
 

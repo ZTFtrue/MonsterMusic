@@ -158,7 +158,9 @@ class AudioEffectManager(private val context: Context) {
     }
 
     fun applyAllDspEffects(exoPlayer: ExoPlayer? = null) {
-        // 0. Preamp
+        // 0. Sync track effect mode
+        equalizerAudioProcessor.trackEffectMode = trackEffectEnabled
+        // 0.5 Preamp
         equalizerAudioProcessor.setPreamp(auxr.preampEnabled, auxr.preampGain)
 
         // 1. Delay
@@ -217,6 +219,7 @@ class AudioEffectManager(private val context: Context) {
     suspend fun setTrackEffectEnabled(enable: Boolean, currentPlayingTrackId: Long?, exoPlayer: ExoPlayer?) = withContext(Dispatchers.IO) {
         flushDb()
         trackEffectEnabled = enable
+        equalizerAudioProcessor.trackEffectMode = enable
         currentTrackId = currentPlayingTrackId
 
         val config = db.PlayConfigDao().findConfig()
