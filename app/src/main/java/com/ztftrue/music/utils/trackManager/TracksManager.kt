@@ -54,9 +54,9 @@ object TracksManager {
         // -1 don't ignore any,0 ignore duration less than or equal 0s,
         val ignoreDuration = SharedPreferencesUtils.getIgnoreDuration(context)
         val ignoreFolders = sharedPreferences.getString("ignore_folders", "")
-        val ignoreFoldersMap: List<Long> =
-            if (ignoreFolders.isNullOrEmpty()) emptyList() else ignoreFolders.split(",")
-                .map { it.toLong() }
+        val ignoreFoldersMap: Set<Long> =
+            if (ignoreFolders.isNullOrEmpty()) emptySet() else ignoreFolders.split(",")
+                .mapNotNullTo(hashSetOf()) { it.trim().toLongOrNull() }
         val sortOrder = sortOrder1.ifBlank {
             "${MediaStore.Audio.Media.TITLE} ASC"
         }
@@ -66,6 +66,19 @@ object TracksManager {
         val isWhitelistMode = scanMode == SharedPreferencesUtils.SCAN_MODE_WHITELIST
         val normalizedWhitelistPaths = whitelistFolders.map { it.path.trimEnd('/') }.filter { it.isNotEmpty() }
         val normalizedBlacklistPaths = blacklistFolders.map { it.path.trimEnd('/') }.filter { it.isNotEmpty() }
+        val white = normalizedWhitelistPaths.mapTo(hashSetOf()) { it.lowercase() }
+        val black = normalizedBlacklistPaths.mapTo(hashSetOf()) { it.lowercase() }
+        fun matches(path: String, folders: Set<String>): Boolean {
+            if (folders.isEmpty()) return false
+            val key = path.lowercase()
+            var end = key.lastIndexOf('/')
+            while (end > 0) {
+                if (key.substring(0,end) in folders) return true
+                end = key.lastIndexOf('/',end-1)
+            }
+            return false
+        }
+
 
         // Build the selection clause to exclude or include the folders
         val selectionBuilder = StringBuilder()
@@ -148,18 +161,12 @@ object TracksManager {
                     val folderName = cursor.getString(bucketNameColumn)
                     val path = cursor.getString(dataColumn) ?: ""
                     if (isWhitelistMode) {
-                        val inWhitelist = normalizedWhitelistPaths.any { folderPath ->
-                            path.startsWith("$folderPath/", ignoreCase = true) ||
-                            path.substringBeforeLast('/', "").equals(folderPath, ignoreCase = true)
-                        }
+                        val inWhitelist = matches(path, white)
                         if (!inWhitelist) {
                             continue
                         }
                     } else {
-                        val inBlacklist = normalizedBlacklistPaths.any { folderPath ->
-                            path.startsWith("$folderPath/", ignoreCase = true) ||
-                            path.substringBeforeLast('/', "").equals(folderPath, ignoreCase = true)
-                        }
+                        val inBlacklist = matches(path, black)
                         if (inBlacklist || ignoreFoldersMap.contains(folderId)) {
                             continue
                         }
@@ -203,14 +210,14 @@ object TracksManager {
                     map.getOrPut(folderId) {
                         LinkedHashMap()
                     }[musicID] = musicItem
-                    mapFolder.putIfAbsent(
-                        folderId, FolderList(
+                    mapFolder.getOrPut(folderId) {
+                        FolderList(
                             path = path.substringBeforeLast('/', ""),
                             name = folderName ?: "/",
                             id = folderId,
                             trackNumber = map[folderId]?.size ?: 0,
                         )
-                    )
+                    }
                 } while (cursor.moveToNext())
             }
         }
@@ -303,16 +310,10 @@ object TracksManager {
                             val path = cursor.getString(dataCol) ?: ""
 
                             if (isWhitelistMode) {
-                                val inWhitelist = normalizedWhitelistPaths.any { folderPath ->
-                                    path.startsWith("$folderPath/", ignoreCase = true) ||
-                                    path.substringBeforeLast('/', "").equals(folderPath, ignoreCase = true)
-                                }
+                                val inWhitelist = matches(path, white)
                                 if (!inWhitelist) continue
                             } else {
-                                val inBlacklist = normalizedBlacklistPaths.any { folderPath ->
-                                    path.startsWith("$folderPath/", ignoreCase = true) ||
-                                    path.substringBeforeLast('/', "").equals(folderPath, ignoreCase = true)
-                                }
+                                val inBlacklist = matches(path, black)
                                 if (inBlacklist || ignoreFoldersMap.contains(folderId)) continue
                             }
 
@@ -347,14 +348,14 @@ object TracksManager {
                             map.getOrPut(folderId) {
                                 LinkedHashMap()
                             }[musicID] = musicItem
-                            mapFolder.putIfAbsent(
-                                folderId, FolderList(
+                            mapFolder.getOrPut(folderId) {
+                                FolderList(
                                     path = path.substringBeforeLast('/', ""),
                                     name = folderName ?: "/",
                                     id = folderId,
                                     trackNumber = map[folderId]?.size ?: 0,
                                 )
-                            )
+                            }
                         } while (cursor.moveToNext())
                     }
                 }

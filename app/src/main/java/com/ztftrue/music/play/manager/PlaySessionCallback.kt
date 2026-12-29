@@ -14,7 +14,7 @@ import com.ztftrue.music.sqlData.model.MusicItem
 import com.ztftrue.music.utils.PlayListType
 import com.ztftrue.music.utils.SharedPreferencesUtils
 import kotlinx.coroutines.*
-import kotlin.math.max
+import com.ztftrue.music.utils.model.AnyListBase
 
 @UnstableApi
 class PlaySessionCallback(
@@ -100,6 +100,7 @@ class PlaySessionCallback(
                 .add(MediaCommands.COMMAND_BIT_PERFECT_STATUS_UPDATE)
                 .add(MediaCommands.COMMAND_UPDATE_REPLAYGAIN)
                 .add(MediaCommands.COMMAND_UPDATE_GAPLESS)
+                .apply { if (controller.packageName == service.packageName) add(MediaCommands.SAVED_QUEUE) }
                 .build()
 
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -413,7 +414,11 @@ class PlaySessionCallback(
             // --- Complex Logic (Queue & Data) ---
             MediaCommands.COMMAND_SMART_SHUFFLE.customAction -> {
                 scope.launch {
-                    handleSmartShuffle(args, future)
+                    try {
+                        handleSmartShuffle(args, future)
+                    } catch (e: Exception) {
+                        future.setException(e)
+                    }
                 }
                 return future
             }
@@ -421,6 +426,18 @@ class PlaySessionCallback(
             MediaCommands.COMMAND_SORT_QUEUE.customAction -> {
                 service.handleSortQueue(args.getInt("index", 0), args.getInt("targetIndex", 0))
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+
+            MediaCommands.SAVED_QUEUE.customAction -> {
+                scope.launch {
+                    try {
+                        val result = service.manageSavedQueue(args)
+                        future.set(SessionResult(SessionResult.RESULT_SUCCESS, result))
+                    } catch (e: Exception) {
+                        future.setException(e)
+                    }
+                }
+                return future
             }
 
             MediaCommands.COMMAND_CLEAR_QUEUE.customAction -> {
@@ -1178,16 +1195,15 @@ class PlaySessionCallback(
     private suspend fun handleSmartShuffle(args: Bundle, future: SettableFuture<SessionResult>) {
         val enable = args.getBoolean("enable")
 
-        if (enable) {
-            val isQueue = args.getBoolean("queue")
+        if (args.getBoolean("queue") || !enable) {
+            service.useQueueShuffle(enable)
+        } else {
             val autoPlay = args.getBoolean("autoPlay")
             val playListType = args.getString("playListType", "")
             val playListId = args.getLong("playListId", 0L)
 
-            val newMusicItems: ArrayList<MusicItem>? = if (isQueue) {
-                service.musicQueue
-            } else {
-                if (playListType.isNullOrEmpty() || playListId == 0L) null
+            val newMusicItems: ArrayList<MusicItem>? = withContext(Dispatchers.IO) {
+                if (playListType.isNullOrEmpty()) null
                 else when (playListType) {
                     PlayListType.Songs.name -> ArrayList(repository.getSongs())
                     PlayListType.PlayLists.name -> ArrayList(
@@ -1209,77 +1225,23 @@ class PlaySessionCallback(
                 return
             }
 
-            // 对列表进行 ID 标记 (tableId 用于恢复顺序)
-            newMusicItems.forEachIndexed { index, musicItem ->
-                musicItem.tableId = index.toLong() + 1
+            val startMediaId = args.getLong(MediaCommands.KEY_START_MEDIA_ID)
+            val requested = newMusicItems.indexOfFirst { it.id == startMediaId }
+            val index = if (requested >= 0) requested else kotlin.random.Random.nextInt(newMusicItems.size)
+            val items = withContext(Dispatchers.Default) {
+                newMusicItems.map(MediaItemUtils::musicItemToMediaItem)
             }
-
-            val startMediaId: Long = args.getLong(MediaCommands.KEY_START_MEDIA_ID)
-
-            // 切换到主线程操作 Player
-            withContext(Dispatchers.Main) {
-                SharedPreferencesUtils.enableShuffle(service, true)
-
-                val currentMusicItem: MusicItem? = newMusicItems.find { it.id == startMediaId }
-                val autoToTopEnabled = SharedPreferencesUtils.getAutoToTopRandom(service)
-
-                val finalShuffledQueue = if (autoToTopEnabled && currentMusicItem != null) {
-                    val otherItems = newMusicItems.filter { it.id != currentMusicItem.id }
-                    mutableListOf<MusicItem>().apply {
-                        add(currentMusicItem)
-                        addAll(otherItems.shuffled())
-                    }
-                } else {
-                    newMusicItems.shuffled()
-                }
-
-                val newMediaItems =
-                    finalShuffledQueue.map { MediaItemUtils.musicItemToMediaItem(it) }
-
-                // 确定播放位置
-                val newStartIndex = if (currentMusicItem != null) {
-                    finalShuffledQueue.indexOfFirst { it.id == currentMusicItem.id }
-                        .let { if (it == -1) 0 else it }
-                } else {
-                    0
-                }
-
-                val position = if (isQueue) service.exoPlayer.currentPosition else 0
-                val needPlay = service.exoPlayer.isPlaying || autoPlay
-
-                service.exoPlayer.shuffleModeEnabled = true
-                service.exoPlayer.setMediaItems(newMediaItems, newStartIndex, position)
-                service.exoPlayer.playWhenReady = needPlay
-                service.exoPlayer.prepare()
-                if (needPlay) service.exoPlayer.play()
-            }
-
-        } else {
-            // 关闭随机
-            withContext(Dispatchers.Main) {
-                SharedPreferencesUtils.enableShuffle(service, false)
-                val needPlay = service.exoPlayer.isPlaying
-                val position = service.exoPlayer.currentPosition
-
-                service.exoPlayer.shuffleModeEnabled = false
-
-                // 恢复顺序
-                service.musicQueue.sortBy { it.tableId }
-
-                val currentMediaId = service.exoPlayer.currentMediaItem?.let { MediaItemUtils.getId(it) }
-                val newStartIndex =
-                    service.musicQueue.indexOfFirst { it.id == currentMediaId }.let { max(0, it) }
-
-                val newMediaItems =
-                    service.musicQueue.map { MediaItemUtils.musicItemToMediaItem(it) }
-
-                service.exoPlayer.setMediaItems(newMediaItems, newStartIndex, position)
-                service.exoPlayer.playWhenReady = needPlay
-                service.exoPlayer.prepare()
-                if (needPlay) service.exoPlayer.play()
-            }
+            // Detach the old named queue before replacing the timeline.
+            service.handleChangePlaylist(Bundle().apply {
+                putParcelable("playList",AnyListBase(playListId,PlayListType.valueOf(playListType.orEmpty())))
+            })
+            val player = service.exoPlayer
+            val needPlay = player.playWhenReady || autoPlay
+            player.setMediaItems(items,index,0L)
+            service.useQueueShuffle(true)
+            player.playWhenReady = needPlay
+            player.prepare()
         }
-
         future.set(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 }

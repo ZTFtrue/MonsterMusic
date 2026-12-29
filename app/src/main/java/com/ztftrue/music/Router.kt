@@ -12,6 +12,7 @@ sealed class Router() {
     data object SettingsPage : Router()
     data object QueuePage : Router()
     data object SearchPage : Router()
+    data object StudioEqPage : Router()
 
     data class TracksSelectPage(val listBase: MusicPlayList) : Router()
     data class PlayListView(val listBase: AnyListBase) : Router()

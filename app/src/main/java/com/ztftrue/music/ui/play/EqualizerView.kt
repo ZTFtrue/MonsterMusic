@@ -32,6 +32,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.ztftrue.music.effects.Studio
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
@@ -49,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -79,6 +82,8 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
     val maxEQLevel = remember { equalizerMax }
     val equalizerQ = remember { mutableFloatStateOf(musicViewModel.equalizerQ.floatValue) }
     val enablePreamp = remember { mutableStateOf(musicViewModel.enablePreamp.value) }
+    val studioProfile by Studio.profile.collectAsState()
+    val preampRange = if (studioProfile.advanced) -15f..15f else -6f..3f
     val preampGain = remember { mutableFloatStateOf(musicViewModel.preampGain.floatValue) }
     val tempBandValue = ArrayList<MutableFloatState>(Utils.bandsCenter.size)
     bands.forEach { band ->
@@ -103,10 +108,25 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
             }
         }
     }
+    val context = LocalContext.current
     val color = MaterialTheme.colorScheme.onBackground
     val windowInfo = LocalWindowInfo.current
     val density = LocalDensity.current
     val containerHeightDp = with(density) { windowInfo.containerSize.height.toDp() }
+    fun setGraphicEqEnabled(enabled: Boolean) {
+        if (musicViewModel.enableEqualizer.value != enabled) {
+            musicViewModel.enableEqualizer.value = enabled
+            val bundle = Bundle()
+            bundle.putBoolean("enable", enabled)
+            musicViewModel.browser?.sendCustomCommand(
+                MediaCommands.COMMAND_DSP_ENABLE,
+                bundle
+            )
+        }
+        if (enabled && studioProfile.enabled) {
+            Studio.update(context, studioProfile.copy(enabled = false))
+        }
+    }
 
     LazyColumn(
         state = listState,
@@ -146,7 +166,7 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                                 text = if (musicViewModel.bitPerfectActive.value) {
                                     stringResource(R.string.bit_perfect_active, musicViewModel.connectedDacName.value ?: "")
                                 } else {
-                                    stringResource(R.string.bit_perfect_routing_active, musicViewModel.connectedDacName.value ?: "")
+                                    stringResource(R.string.bit_perfect_dac_connected, musicViewModel.connectedDacName.value ?: "")
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
@@ -154,7 +174,7 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = stringResource(R.string.bit_perfect_eq_bypassed),
+                                text = musicViewModel.bitPerfectStatus.value,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -194,6 +214,7 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                         )
                     }
                 }
+                val graphicRange = if (studioProfile.advanced) minEQLevel.toFloat()..maxEQLevel.toFloat() else -6f..6f
                 Row(
                     modifier = Modifier
                         .absolutePadding(
@@ -220,13 +241,7 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                             modifier = Modifier.clip(MaterialTheme.shapes.small),
                             checked = musicViewModel.enableEqualizer.value,
                             onCheckedChange = {
-                                musicViewModel.enableEqualizer.value = it
-                                val bundle = Bundle()
-                                bundle.putBoolean("enable", it)
-                                musicViewModel.browser?.sendCustomCommand(
-                                    MediaCommands.COMMAND_DSP_ENABLE,
-                                    bundle
-                                )
+                                setGraphicEqEnabled(it)
                             },
                         )
                     }
@@ -386,12 +401,12 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                                     .width(220.dp)
                                     .height(60.dp),
                                 enabled = musicViewModel.enableEqualizer.value,
-                                value = tempBandValue[index].floatValue,
+                                value = tempBandValue[index].floatValue.coerceIn(graphicRange),
                                 onValueChange = {
                                     tempBandValue[index].floatValue = it
                                 },
-                                valueRange = minEQLevel.toFloat()..maxEQLevel.toFloat(),
-                                steps = 21,
+                                valueRange = graphicRange,
+                                steps = (graphicRange.endInclusive-graphicRange.start).toInt()-1,
                                 onValueChangeFinished = {
                                     selectedIndex = Utils.custom
                                     musicViewModel.selectedPreset.value = Utils.custom
@@ -408,7 +423,7 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                                 },
                             )
                             Text(
-                                text = "${tempBandValue[index].floatValue.roundToInt()}db",
+                                text = "${tempBandValue[index].floatValue.coerceIn(graphicRange).roundToInt()} dB",
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                         }
@@ -557,7 +572,7 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                             modifier = Modifier.scale(0.78f)
                         )
                         Text(
-                            text = "${String.format(java.util.Locale.US, "%.1f", preampGain.floatValue)} dB",
+                            text = "${String.format(java.util.Locale.US, "%.1f", preampGain.floatValue.coerceIn(preampRange))} dB",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -583,18 +598,18 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                         )
                     }
                 }
-                val preampDesc = stringResource(R.string.preamp_gain_format, preampGain.floatValue)
+                val preampDesc = stringResource(R.string.preamp_gain_format, preampGain.floatValue.coerceIn(preampRange))
                 CustomSlider(
                     enabled = enablePreamp.value,
                     modifier = Modifier
                         .height(26.dp)
                         .semantics { contentDescription = preampDesc },
-                    value = preampGain.floatValue,
+                    value = preampGain.floatValue.coerceIn(preampRange),
                     onValueChange = {
                         preampGain.floatValue = (it * 2f).roundToInt() / 2f
                     },
-                    valueRange = -15.0f..15.0f,
-                    steps = 59,
+                    valueRange = preampRange,
+                    steps = if (studioProfile.advanced) 59 else 17,
                     onValueChangeFinished = {
                         musicViewModel.preampGain.floatValue = preampGain.floatValue
                         val bundle = Bundle().apply {

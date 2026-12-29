@@ -2,6 +2,15 @@
 #include <android/log.h>
 #include <dlfcn.h>
 #include <stdint.h>
+#include <stdatomic.h>
+
+static atomic_int downmix_mode;
+static int (*set_double_option)(void*,const char*,double,int);
+
+JNIEXPORT void JNICALL
+Java_com_ztftrue_music_effects_Studio_downmix(JNIEnv *env, jobject self, jint mode) {
+    atomic_store(&downmix_mode,mode);
+}
 #include <stdlib.h>
 #include <string.h>
 
@@ -158,6 +167,7 @@ static int resolve_ffmpeg_symbols(const char* lib_path) {
     fn_av_get_bytes_per_sample = (fn_av_get_bytes_per_sample_t) dlsym(handle, "av_get_bytes_per_sample");
     fn_av_channel_layout_default = (fn_av_channel_layout_default_t) dlsym(handle, "av_channel_layout_default");
     fn_av_channel_layout_check = (fn_av_channel_layout_check_t) dlsym(handle, "av_channel_layout_check");
+    set_double_option = dlsym(handle, "av_opt_set_double");
     fn_av_opt_get_int = (fn_av_opt_get_int_t) dlsym(handle, "av_opt_get_int");
 
     return (fn_av_packet_alloc && fn_av_packet_free && fn_avcodec_send_packet &&
@@ -316,6 +326,14 @@ static jint JNICALL hook_ffmpegDecode(
                 LOGE("swr_alloc_set_opts2 failed: %d", ret);
                 fn_av_frame_free(&frame);
                 return AUDIO_DECODER_ERROR_OTHER;
+            }
+            // FFmpeg decodes directly to stereo, so configure its matrix before init.
+            const int mix = atomic_load(&downmix_mode);
+            if (mix && set_double_option && (inChannels == 6 || inChannels == 8)) {
+                set_double_option(resampleContext,"center_mix_level",mix == 2 ? 1.0 : .70710678,0);
+                set_double_option(resampleContext,"surround_mix_level",.70710678,0);
+                set_double_option(resampleContext,"lfe_mix_level",0,0);
+                set_double_option(resampleContext,"rematrix_maxval",1,0);
             }
             ret = fn_swr_init(resampleContext);
             if (ret < 0) {

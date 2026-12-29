@@ -1,5 +1,6 @@
 package com.ztftrue.music.ui.play
 
+import com.ztftrue.music.sqlData.model.EffectDefaults
 import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -894,9 +895,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         )
                     },
                     onReset = {
-                        bassBoostStrength.intValue = 0
-                        musicViewModel.bassBoostStrength.intValue = 0
-                        val bundle = Bundle().apply { putInt(MediaCommands.KEY_STRENGTH, 0) }
+                        bassBoostStrength.intValue = EffectDefaults.BASS
+                        musicViewModel.bassBoostStrength.intValue = EffectDefaults.BASS
+                        val bundle = Bundle().apply { putInt(MediaCommands.KEY_STRENGTH, EffectDefaults.BASS) }
                         musicViewModel.browser?.sendCustomCommand(
                             MediaCommands.COMMAND_BASS_BOOST_STRENGTH,
                             bundle
@@ -947,9 +948,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         )
                     },
                     onReset = {
-                        virtualStrength.intValue = 0
-                        musicViewModel.virtualStrength.intValue = 0
-                        val bundle = Bundle().apply { putInt(MediaCommands.KEY_STRENGTH, 0) }
+                        virtualStrength.intValue = EffectDefaults.SPATIAL
+                        musicViewModel.virtualStrength.intValue = EffectDefaults.SPATIAL
+                        val bundle = Bundle().apply { putInt(MediaCommands.KEY_STRENGTH, EffectDefaults.SPATIAL) }
                         musicViewModel.browser?.sendCustomCommand(
                             MediaCommands.COMMAND_VIRTUALIZER_STRENGTH,
                             bundle
@@ -1251,17 +1252,17 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         )
                     },
                     onReset = {
-                        polyphonySemitones.intValue = 0
+                        polyphonySemitones.intValue = EffectDefaults.SEMITONES
                         polyphonyDetune.floatValue = 0.0f
-                        polyphonyMix.floatValue = 0.5f
-                        musicViewModel.polyphonySemitones.intValue = 0
+                        polyphonyMix.floatValue = EffectDefaults.MIX
+                        musicViewModel.polyphonySemitones.intValue = EffectDefaults.SEMITONES
                         musicViewModel.polyphonyDetune.floatValue = 0.0f
-                        musicViewModel.polyphonyMix.floatValue = 0.5f
+                        musicViewModel.polyphonyMix.floatValue = EffectDefaults.MIX
 
                         val bundle = Bundle().apply {
-                            putInt(MediaCommands.KEY_SEMITONES, 0)
+                            putInt(MediaCommands.KEY_SEMITONES, EffectDefaults.SEMITONES)
                             putFloat(MediaCommands.KEY_DETUNE, 0.0f)
-                            putFloat(MediaCommands.KEY_MIX, 0.5f)
+                            putFloat(MediaCommands.KEY_MIX, EffectDefaults.MIX)
                         }
                         musicViewModel.browser?.sendCustomCommand(
                             MediaCommands.COMMAND_POLYPHONY_SET_PARAMS,

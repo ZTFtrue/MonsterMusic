@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.media3.session.SessionCommand
 
 object MediaCommands {
+    val SAVED_QUEUE = SessionCommand("queue.SAVED", Bundle.EMPTY)
     // DSP & Effects
     val COMMAND_CHANGE_PITCH = SessionCommand("dsp.CHANGE_PITCH", Bundle.EMPTY)
     val COMMAND_CHANGE_Q = SessionCommand("dsp.CHANGE_Q", Bundle.EMPTY)

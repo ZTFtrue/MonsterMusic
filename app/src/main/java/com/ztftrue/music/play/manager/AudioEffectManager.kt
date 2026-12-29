@@ -1,5 +1,6 @@
 package com.ztftrue.music.play.manager
 
+import com.ztftrue.music.sqlData.model.EffectDefaults
 import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import androidx.media3.common.PlaybackParameters
@@ -51,9 +52,9 @@ class AudioEffectManager(private val context: Context) {
             equalizerBand = IntArray(10), // 10段EQ
             equalizerQ = Utils.Q,
             virtualizerEnabled = false,
-            virtualizerStrength = 0,
+            virtualizerStrength = EffectDefaults.SPATIAL,
             bassBoostEnabled = false,
-            bassBoostStrength = 0,
+            bassBoostStrength = EffectDefaults.BASS,
             equalizerType = 0,
             selectedPreset = Utils.custom,
             showPitchFine = false,
@@ -76,9 +77,9 @@ class AudioEffectManager(private val context: Context) {
             flangerFeedback = 0.5f,
             flangerMix = 0.5f,
             polyphonyEnabled = false,
-            polyphonySemitones = 0,
+            polyphonySemitones = EffectDefaults.SEMITONES,
             polyphonyDetune = 0.0f,
-            polyphonyMix = 0.5f,
+            polyphonyMix = EffectDefaults.MIX,
             preampEnabled = false,
             preampGain = 0.0f
         )
@@ -671,12 +672,14 @@ class AudioEffectManager(private val context: Context) {
         db.AuxDao().upsert(auxr)
     }
 
+    @Volatile private var bypassRequested = false
+
     fun setBitPerfectMode(enabled: Boolean) {
-        equalizerAudioProcessor.bitPerfectMode = enabled
+        bypassRequested = enabled
     }
 
     fun isBitPerfectMode(): Boolean {
-        return equalizerAudioProcessor.bitPerfectMode
+        return bypassRequested
     }
 
     fun release() {

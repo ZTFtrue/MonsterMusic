@@ -770,7 +770,7 @@ fun SettingsPage(
                                         )
                                     )
                                 }
-                                if (musicViewModel.bitPerfectUsbEnable.value) {
+                                if (musicViewModel.bitPerfectActive.value) {
                                     Text(
                                         text = stringResource(R.string.bit_perfect_volume_notice),
                                         style = MaterialTheme.typography.labelSmall,

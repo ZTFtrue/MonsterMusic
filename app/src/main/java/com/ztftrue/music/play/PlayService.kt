@@ -8,6 +8,10 @@ import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import androidx.room.withTransaction
+import com.ztftrue.music.utils.PlayListType
+import kotlinx.coroutines.delay
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -26,7 +30,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
-import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
@@ -43,6 +46,7 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import com.ztftrue.music.effects.Studio
 import com.ztftrue.music.MainActivity
 import com.ztftrue.music.PlayMusicWidget
 import com.ztftrue.music.R
@@ -72,6 +76,15 @@ import kotlinx.coroutines.withContext
 @UnstableApi
 class PlayService : MediaLibraryService() {
 
+    @Volatile private var currentOutput: android.media.AudioTrack? = null
+    private val routeListener = android.media.AudioRouting.OnRoutingChangedListener { output ->
+        if (output === currentOutput) output.routedDevice?.let { device ->
+            Studio.route(this, actual = device)
+            usbDacManager.onActualRoute(device)
+        }
+    }
+    @Volatile private var incomingGain: Pair<String,Float>? = null
+    private var orderJob: Job? = null
     private var mediaSession: MediaLibrarySession? = null
     lateinit var exoPlayer: ExoPlayer
 
@@ -80,9 +93,11 @@ class PlayService : MediaLibraryService() {
     lateinit var effectManager: AudioEffectManager
     lateinit var sleepManager: SleepTimerManager
     lateinit var usbDacManager: UsbDacManager
-    var isSleeping = false
+    @Volatile var isSleeping = false
     val isInitialized = CompletableDeferred<Unit>()
     private var errorCount = 0
+    private val decoderRetry = DecoderRetry()
+    private val history by lazy { getSharedPreferences("listening_privacy", MODE_PRIVATE) }
 
     // --- 协程作用域 (核心补充) ---
     // SupervisorJob 确保一个子协程失败不会导致整个 Scope 取消
@@ -102,11 +117,195 @@ class PlayService : MediaLibraryService() {
     private lateinit var db: MusicDatabase
     private val dbQueueWriteMutex = Mutex()
     private var trackSwitchJob: Job? = null
+    private var preloadJob: Job? = null
+    private val replayGainSwitch = ReplayGainSwitch()
 
     // 回调通知用
     private var mControllerInfo: MediaSession.ControllerInfo? = null
     private var headsetCallback: HeadsetConnectionCallback? = null
     private lateinit var audioManager: AudioManager
+
+    private val listening = ListeningClock()
+    private var hasListeningSession = false
+    private var progressJob: Job? = null
+    private var savedOrdinals: List<Int>? = null
+    private var restoredIndex: Int? = null
+    private var restoredPosition: Long? = null
+    private val savedQueueMutex = Mutex()
+
+    private fun logPlayback(playing: Boolean) {
+        if (!history.getBoolean("enabled", true)) return
+        val entry = listening.tick(SystemClock.elapsedRealtime(), System.currentTimeMillis(), playing)
+            ?: return
+        // Serialize checkpoints even when serviceScope is cancelled during teardown.
+        val database = db
+        database.transactionExecutor.execute {
+            try {
+                database.playback().record(entry)
+            } catch (e: android.database.sqlite.SQLiteException) {
+                Log.e("PlayService", "Could not store listening time", e)
+            }
+        }
+    }
+
+    private var changingMode = false
+    private fun activeQueueId() = playListCurrent?.takeIf { it.type == PlayListType.Queue && it.id > 0 }?.id
+    private fun mode(id: Long) = queuePrefs().getString("mode/$id",null)?.let(QueueMode::parse)
+    private fun storeMode(id: Long, fresh: Boolean = false): QueueMode {
+        val old = if (fresh) null else mode(id)
+        val state = QueueMode(exoPlayer.shuffleModeEnabled, exoPlayer.repeatMode,
+            old?.seed ?: kotlin.random.Random.nextLong(),old?.anchor ?: if (SharedPreferencesUtils.getAutoToTopRandom(this)) exoPlayer.currentMediaItemIndex else -1)
+        queuePrefs().edit().putString("mode/$id",state.encode()).apply()
+        return state
+    }
+
+    private fun order(state: QueueMode) {
+        orderJob?.cancel()
+        val timeline = exoPlayer.currentTimeline
+        if (!state.shuffle) {
+            exoPlayer.shuffleOrder = NoShuffleOrder(timeline.windowCount)
+            return
+        }
+        val spread = queuePrefs().getBoolean("spread",true)
+        orderJob = serviceScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                val window = Timeline.Window()
+                val artists = List(timeline.windowCount) {
+                    timeline.getWindow(it,window).mediaItem.mediaMetadata.artist?.toString().orEmpty()
+                }
+                val indices = shuffleIndices(artists,state.seed,state.anchor,spread)
+                androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(indices,state.seed)
+            }
+            if (exoPlayer.shuffleModeEnabled && timeline.windowCount == exoPlayer.mediaItemCount)
+                { orderJob = null; exoPlayer.shuffleOrder = result }
+        }
+    }
+
+    private fun restoreMode(id: Long) {
+        val state = mode(id) ?: QueueMode(false,Player.REPEAT_MODE_ALL,0L,-1)
+        changingMode = true
+        try {
+            order(state)
+            exoPlayer.repeatMode = state.repeat
+            exoPlayer.shuffleModeEnabled = state.shuffle
+            SharedPreferencesUtils.enableShuffle(this,state.shuffle)
+        } finally { changingMode = false }
+    }
+
+    fun useQueueShuffle(enable: Boolean) {
+        val id = activeQueueId() ?: 0L
+        if (exoPlayer.shuffleModeEnabled != enable) exoPlayer.shuffleModeEnabled = enable
+        else order(storeMode(id,true))
+    }
+
+    private fun checkpointQueue() {
+        val queue = playListCurrent?.takeIf { it.type == PlayListType.Queue && it.id > 0 } ?: return
+        val index = exoPlayer.currentMediaItemIndex
+        val ordinal = savedOrdinals?.getOrNull(index) ?: index
+        val track = exoPlayer.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+        val position = exoPlayer.currentPosition.coerceAtLeast(0)
+        val database = db
+        database.transactionExecutor.execute {
+            try {
+                database.playback().checkpoint(queue.id, ordinal, track, position)
+            } catch (e: android.database.sqlite.SQLiteException) {
+                Log.e("PlayService", "Could not store queue position", e)
+            }
+        }
+    }
+
+    // Only the queue identifier crosses the session boundary, even for large libraries.
+    suspend fun manageSavedQueue(args: Bundle): Bundle = savedQueueMutex.withLock {
+        isInitialized.await()
+        val dao = db.playback()
+        val id = args.getLong("id")
+        val result = Bundle()
+        val name = args.getString("name").orEmpty().trim()
+        val target = when (args.getString("operation")) {
+            "smart" -> {
+                val raw = queuePrefs().getString("rule/$name",null) ?: return@withLock result
+                val rule = SmartRule.parse(raw)
+                val counts = if (rule.kind in 2..3) dao.playCounts().associate { it.trackId to it.plays } else emptyMap()
+                val items = withContext(Dispatchers.IO) {
+                    rule.select(repository.getSongs(),counts).map(MediaItemUtils::musicItemToMediaItem)
+                }
+                if (items.isEmpty()) return@withLock result.apply { putBoolean("missing",true) }
+                checkpointQueue()
+                playListCurrent = AnyListBase(0L,PlayListType.Queue)
+                savedOrdinals = null
+                exoPlayer.shuffleModeEnabled = false
+                SharedPreferencesUtils.enableShuffle(this,false)
+                exoPlayer.setMediaItems(items,0,0L)
+                exoPlayer.shuffleOrder = NoShuffleOrder(items.size)
+                handleChangePlaylist(Bundle().apply { putParcelable("playList",playListCurrent) })
+                exoPlayer.prepare()
+                return@withLock result.apply { putInt("size",items.size) }
+            }
+            "delete" -> {
+                val active = playListCurrent?.let { it.type == PlayListType.Queue && it.id == id } == true
+                db.withTransaction {
+                    dao.delete(id)
+                    if (active) db.CurrentListDao().delete()
+                }
+                queuePrefs().edit().remove("mode/$id").apply()
+                if (active && playListCurrent?.id == id && playListCurrent?.type == PlayListType.Queue) {
+                    savedOrdinals = null
+                    playListCurrent = null
+                }
+                return@withLock result.apply { putBoolean("deleted", true) }
+            }
+            "history", "erase" -> {
+                val erase = args.getString("operation") == "erase"
+                if (!erase) history.edit().putBoolean("enabled", args.getBoolean("enabled")).apply()
+                val track = currentPlayTrack
+                listening.select(track?.id, track?.name.orEmpty(), track?.artist.orEmpty(), track?.duration ?: 0)
+                if (erase) dao.clearHistory()
+                logPlayback(exoPlayer.isPlaying)
+                return@withLock result.apply { putBoolean("enabled", history.getBoolean("enabled", true)) }
+            }
+            "save" -> {
+                val ids = (0 until exoPlayer.mediaItemCount).map {
+                    exoPlayer.getMediaItemAt(it).mediaId.toLongOrNull() ?: return@withLock result
+                }
+                val index = exoPlayer.currentMediaItemIndex
+                if (index !in ids.indices || (id == 0L && name.isBlank())) return@withLock result
+                checkpointQueue()
+                val saved = dao.save(id, name, ids, index, exoPlayer.currentPosition.coerceAtLeast(0))
+                if (saved <= 0) return@withLock result.apply { putBoolean("duplicate", id == 0L) }
+                savedOrdinals = null
+                order(storeMode(saved,true))
+                saved
+            }
+            "open" -> {
+                checkpointQueue()
+                val (queue, ids) = dbQueueWriteMutex.withLock { db.withTransaction { dao.queue(id) to dao.ids(id) } }
+                if (queue == null) return@withLock result
+                val library = repository.allTracksLinkedHashMap
+                val resume = resolveQueue(ids, queue.cursor, queue.positionMs, library::containsKey)
+                    ?: return@withLock result.apply { putBoolean("missing", true) }
+                val tracks = resume.ordinals.map { library.getValue(ids[it]) }
+                val items = withContext(Dispatchers.Default) {
+                    tracks.map(MediaItemUtils::musicItemToMediaItem)
+                }
+                val duration = tracks[resume.index].duration
+                val position = if (duration > 0 && resume.positionMs >= duration) 0L else resume.positionMs
+                savedOrdinals = resume.ordinals
+                playListCurrent = AnyListBase(id, PlayListType.Queue)
+                exoPlayer.setMediaItems(items, resume.index, position)
+                restoreMode(id)
+                result.putBoolean("shuffle",exoPlayer.shuffleModeEnabled)
+                result.putInt("repeat",exoPlayer.repeatMode)
+                if (items.size == ids.size) savedOrdinals = null
+                exoPlayer.prepare()
+                SharedPreferencesUtils.saveCurrentDuration(this, position)
+                result.putInt("skipped", ids.size - items.size)
+                id
+            }
+            else -> return@withLock result
+        }
+        handleChangePlaylist(Bundle().apply { putParcelable("playList", AnyListBase(target, PlayListType.Queue)) })
+        result.apply { putLong("id", target) }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -124,6 +323,8 @@ class PlayService : MediaLibraryService() {
         // 2. 初始化播放器 (需要 effectManager 准备好)
         initExoPlayer()
         exoPlayerInstance = exoPlayer
+        Studio.processor = effectManager.equalizerAudioProcessor
+        Studio.route(this,true)
         usbDacManager.init(exoPlayer)
         usbDacManager.onStatusChanged = { status ->
             broadcastBitPerfectStatusUpdate(status)
@@ -171,37 +372,52 @@ class PlayService : MediaLibraryService() {
     }
 
     private fun initializePlayerData() {
-        serviceScope.launch {
+        val failureHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, error ->
+            Log.e("PlayService", "Could not restore player state", error)
+            exoPlayer.pause()
+        }
+        serviceScope.launch(failureHandler) {
             // 在 IO 线程并发加载数据
             withContext(Dispatchers.IO) {
                 // 等待 Repository 和 EffectManager 加载完成
+                if (PlaybackBackup.resume(this@PlayService,db)) withContext(Dispatchers.Main) { Studio.route(this@PlayService,force=true) }
                 repository.loadAllData()
                 loadLastQueue() // 加载上次播放队列 (确定 currentPlayTrack)
                 loadPlayConfig() // 加载播放配置
                 effectManager.initEffects(currentPlayTrack?.id, exoPlayer)
                 updateGaplessMode()
-                applyReplayGainForTrack(currentPlayTrack)
             }
             // 回到主线程应用到播放器
+            applyReplayGainForTrack()
             applyLoadedDataToPlayer()
+            preloadNextGain()
             isInitialized.complete(Unit)
+        }.invokeOnCompletion { failure ->
+            if (failure != null) isInitialized.completeExceptionally(failure)
         }
     }
 
     private fun initExoPlayer() {
         val decoderMode = SharedPreferencesUtils.getDecoderMode(this)
+        val platformSelector = AudioDecoderHelper.createMediaCodecSelector()
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink {
-                // 关键：将 AudioEffectManager 中的 Processor 注入
-                // 注意：setEnableFloatOutput 必须为 false。如果为 true，DefaultAudioSink 会在播放
-                // 高解析度音频（24位/32位/Float FLAC）时完全跳过 audioProcessorChain（包括 Equalizer 和 Visualizer）。
+                val interactive = InteractiveOutput(context.getSystemService(AudioManager::class.java))
                 val au = DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(false)
-                    .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
+                    .setAudioTrackProvider { config, attributes, sessionId, ctx ->
+                        val direct = effectManager.equalizerAudioProcessor.bitPerfectMode || usbDacManager.isEnabled
+                        DefaultAudioSink.AudioTrackProvider.DEFAULT.getAudioTrack(config, attributes, sessionId, ctx).also { track ->
+                            interactive.configure(track, config, direct)
+                            currentOutput = track
+                            track.addOnRoutingChangedListener(routeListener,Handler(Looper.getMainLooper()))
+                        }
+                    }
+                    .setEnableFloatOutput(true)
+                    .setEnableAudioOutputPlaybackParameters(true)
                     .setAudioTrackBufferSizeProvider(
                         DefaultAudioTrackBufferSizeProvider.Builder()
                             .setMinPcmBufferDurationUs(500_000)
@@ -209,22 +425,55 @@ class PlayService : MediaLibraryService() {
                             .setPcmBufferMultiplicationFactor(4)
                             .build()
                     )
-                    .setAudioProcessors(
-                        arrayOf(
-                            effectManager.equalizerAudioProcessor
-                        )
-                    )
                     .build()
 
-                return object : ForwardingAudioSink(au) {
+                return object : PcmSink(au, effectManager.equalizerAudioProcessor, effectManager::isBitPerfectMode,
+                    { !isSleeping && !usbDacManager.isEnabled && !effectManager.trackEffectEnabled },
+                    { path -> incomingGain?.takeIf { it.first == path }?.second ?: 0f }) {
+                    private val transition = OutputTransition()
+
+                    private fun fadeQueuedAudio() {
+                        val track = currentOutput
+                        interactive.checkUnderruns(track)
+                        transition.beforeStop(track, effectManager.equalizerAudioProcessor.bitPerfectMode)
+                    }
+
+                    override fun pause() {
+                        fadeQueuedAudio()
+                        super.pause()
+                    }
+
+                    override fun play() {
+                        transition.beforePlay(currentOutput)
+                        super.play()
+                    }
+
+                    override fun flush() {
+                        fadeQueuedAudio()
+                        try {
+                            super.flush()
+                        } finally {
+                            transition.clear()
+                        }
+                    }
+
+                    override fun reset() {
+                        fadeQueuedAudio()
+                        try {
+                            super.reset()
+                        } finally {
+                            transition.clear()
+                        }
+                    }
+
                     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
                         serviceScope.launch {
                             SharedPreferencesUtils.saveCurrentDuration(
                                 this@PlayService,
-                                exoPlayer.duration
+                                exoPlayer.currentPosition.coerceAtLeast(0)
                             )
+                            usbDacManager.onAudioSinkConfigured(audioSinkConfig.format)
                         }
-                        usbDacManager.onAudioSinkConfigured(audioSinkConfig.format)
                         super.configure(audioSinkConfig)
                     }
                 }
@@ -254,6 +503,8 @@ class PlayService : MediaLibraryService() {
                         format: Format,
                         requiresSecureDecoder: Boolean
                     ): List<MediaCodecInfo> {
+                        if (decoderRetry.skipPlatform(format.sampleMimeType, requiresSecureDecoder))
+                            return emptyList()
                         val decoderInfos = super.getDecoderInfos(mediaCodecSelector, format, requiresSecureDecoder)
                         return AudioDecoderHelper.filterDecodersForFormat(decoderInfos, format)
                     }
@@ -275,10 +526,15 @@ class PlayService : MediaLibraryService() {
                 }
             }
         }
-            .setMediaCodecSelector(AudioDecoderHelper.createMediaCodecSelector())
+            // MediaCodecAudioRenderer checks capability through its static helper
+            // before invoking the overridable decoder lookup.
+            .setMediaCodecSelector(MediaCodecSelector { mime, secure, tunneling ->
+                if (decoderRetry.skipPlatform(mime, secure)) emptyList()
+                else platformSelector.getDecoderInfos(mime, secure, tunneling)
+            })
             .setExtensionRendererMode(decoderMode)
             .setEnableDecoderFallback(true)
-            .setEnableAudioFloatOutput(false)
+            .setEnableAudioFloatOutput(true)
 
         if (FfmpegLibrary.isAvailable()) {
             Log.i("PlayService", "FFmpeg extension loaded: v${FfmpegLibrary.getVersion()}, decoderMode=$decoderMode")
@@ -324,42 +580,81 @@ class PlayService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            logPlayback(isPlaying)
+            checkpointQueue()
+            progressJob?.cancel()
+            if (isPlaying) progressJob = serviceScope.launch {
+                while (exoPlayer.isPlaying) {
+                    delay(15000)
+                    logPlayback(exoPlayer.isPlaying)
+                    checkpointQueue()
+                }
+            }
             updateWidget(isPlaying)
             SharedPreferencesUtils.saveCurrentDuration(this@PlayService, exoPlayer.currentPosition)
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
-                errorCount = 0
+            decoderRetry.reset()
+            // A playlist update can arrive before the queue mirror catches up.
+            val nextTrack = mediaItem?.let { item ->
+                musicQueue.getOrNull(exoPlayer.currentMediaItemIndex)
+                    ?.takeIf { it.id.toString() == item.mediaId }
+                    ?: MediaItemUtils.mediaItemToMusicItem(item)
             }
-            if (musicQueue.isEmpty() || exoPlayer.currentMediaItemIndex >= musicQueue.size) return
-            val nextTrack = musicQueue[exoPlayer.currentMediaItemIndex]
+            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED ||
+                currentPlayTrack?.id != nextTrack?.id || !hasListeningSession) {
+                logPlayback(false)
+                listening.select(nextTrack?.id, nextTrack?.name.orEmpty(),
+                    nextTrack?.artist.orEmpty(), nextTrack?.duration ?: 0L)
+                hasListeningSession = nextTrack != null
+                logPlayback(exoPlayer.isPlaying)
+            }
+            checkpointQueue()
+            if (nextTrack != null && currentPlayTrack?.id == nextTrack.id &&
+                currentPlayTrack?.path == nextTrack.path) {
+                // Repeat and playlist notifications must not cancel an in-flight effect switch.
+                preloadNextGain()
+                return
+            }
+            trackSwitchJob?.cancel()
+            preloadJob?.cancel()
+            currentPlayTrack = nextTrack
+            if (nextTrack == null) {
+                trackSwitchJob = serviceScope.launch(Dispatchers.Main.immediate) { applyReplayGainForTrack() }
+                return
+            }
+            SharedPreferencesUtils.saveCurrentPlayMusicId(this@PlayService, nextTrack.id)
+            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+                SharedPreferencesUtils.saveCurrentDuration(this@PlayService, 0)
+                if (isSleeping) {
+                    isSleeping = false
+                    exoPlayer.pause()
+                }
+            }
+            updateWidget(exoPlayer.isPlaying)
+            trackSwitchJob = serviceScope.launch(Dispatchers.Main.immediate) {
+                applyReplayGainForTrack()
+                preloadNextGain()
+                effectManager.switchTrack(nextTrack.id, exoPlayer)
+                if (effectManager.trackEffectEnabled) broadcastAudioEffectUpdate()
+            }
+        }
 
-            if (currentPlayTrack?.id != nextTrack.id) {
-                currentPlayTrack = nextTrack
-                SharedPreferencesUtils.saveCurrentPlayMusicId(this@PlayService, nextTrack.id)
-                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
-                    SharedPreferencesUtils.saveCurrentDuration(this@PlayService, 0)
-                    if (isSleeping) {
-                        isSleeping = false
-                        exoPlayer.pause()
-                    }
-                }
-                updateWidget(exoPlayer.isPlaying)
-                trackSwitchJob?.cancel()
-                trackSwitchJob = serviceScope.launch {
-                    withContext(Dispatchers.IO) {
-                        applyReplayGainForTrack(nextTrack)
-                    }
-                    effectManager.switchTrack(nextTrack.id, exoPlayer)
-                    if (effectManager.trackEffectEnabled) {
-                        broadcastAudioEffectUpdate()
-                    }
-                }
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                checkpointQueue()
             }
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && orderJob?.isActive == true) {
+                orderJob?.cancel()
+                if (!timeline.isEmpty && exoPlayer.shuffleModeEnabled)
+                    mode(activeQueueId() ?: 0L)?.let(::order)
+            }
             if (!timeline.isEmpty && Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED == reason) {
                 syncQueueWithPlayer(timeline)
             }
@@ -367,8 +662,24 @@ class PlayService : MediaLibraryService() {
 
         override fun onPlayerError(error: PlaybackException) {
             Log.e("PlayService", "Player Error: ${error.errorCodeName} (${error.errorCode})", error)
+            val format = (error as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat
+            val mime = format?.sampleMimeType
+            if (error.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED &&
+                mime != null &&
+                mime.startsWith("audio/") && format.drmInitData == null &&
+                SharedPreferencesUtils.getDecoderMode(this@PlayService) == DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON &&
+                FfmpegLibrary.isAvailable() && FfmpegLibrary.supportsFormat(mime) &&
+                exoPlayer.currentMediaItem != null) {
+                decoderRetry.begin(mime, exoPlayer.currentMediaItemIndex, exoPlayer.currentPosition,
+                    exoPlayer.playWhenReady)?.let { resume ->
+                    exoPlayer.seekTo(resume.index, resume.position)
+                    exoPlayer.prepare()
+                    exoPlayer.playWhenReady = resume.play
+                    return
+                }
+            }
             val totalItems = exoPlayer.mediaItemCount
-            if (errorCount >= 5 || (totalItems > 0 && errorCount >= totalItems)) {
+            if (totalItems <= 1 || errorCount >= minOf(5, totalItems - 1)) {
                 Toast.makeText(
                     this@PlayService,
                     "Many times play error, Play paused",
@@ -383,25 +694,26 @@ class PlayService : MediaLibraryService() {
                     Toast.LENGTH_SHORT
                 ).show()
                 errorCount++
-                if (totalItems > 1) {
-                    if (exoPlayer.hasNextMediaItem()) {
-                        exoPlayer.seekToNextMediaItem()
-                    } else {
-                        exoPlayer.seekToDefaultPosition(0)
-                    }
-                    exoPlayer.prepare()
-                    exoPlayer.play()
-                } else {
-                    exoPlayer.stop()
-                }
+                if (exoPlayer.hasNextMediaItem()) exoPlayer.seekToNextMediaItem()
+                else exoPlayer.seekToDefaultPosition(0)
+                exoPlayer.prepare()
             }
         }
 
         override fun onVolumeChanged(volume: Float) {
+            usbDacManager.onPlaybackSettingsChanged()
             SharedPreferencesUtils.saveVolume(this@PlayService, (volume * 100).toInt())
         }
 
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (changingMode || !isInitialized.isCompleted) return
+            SharedPreferencesUtils.enableShuffle(this@PlayService,shuffleModeEnabled)
+            order(storeMode(activeQueueId() ?: 0L,true))
+        }
+
         override fun onRepeatModeChanged(repeatMode: Int) {
+            if (changingMode || !isInitialized.isCompleted) return
+            activeQueueId()?.let { storeMode(it); return }
             super.onRepeatModeChanged(repeatMode)
             serviceScope.launch {
                 withContext(Dispatchers.IO) {
@@ -414,6 +726,7 @@ class PlayService : MediaLibraryService() {
         }
 
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            usbDacManager.onPlaybackSettingsChanged()
             super.onPlaybackParametersChanged(playbackParameters)
             effectManager.changedPlaPlaybackParameters(playbackParameters)
         }
@@ -559,6 +872,8 @@ class PlayService : MediaLibraryService() {
     }
 
     fun handleClearQueue() {
+        checkpointQueue()
+        savedOrdinals = null
         exoPlayer.pause()
         exoPlayer.clearMediaItems()
         playListCurrent = null
@@ -566,9 +881,13 @@ class PlayService : MediaLibraryService() {
         musicQueue.clear()
         SharedPreferencesUtils.saveCurrentPlayMusicId(this, -1)
 
-        serviceScope.launch(Dispatchers.IO) {
-            db.QueueDao().deleteAllQueue()
-            db.CurrentListDao().delete()
+        serviceScope.launch {
+            dbQueueWriteMutex.withLock {
+                db.withTransaction {
+                    db.QueueDao().deleteAllQueue()
+                    db.CurrentListDao().delete()
+                }
+            }
         }
     }
 
@@ -581,16 +900,22 @@ class PlayService : MediaLibraryService() {
         }
 
         if (playList != null) {
+            if (playList.type != PlayListType.Queue || playList.id <= 0) {
+                checkpointQueue()
+                savedOrdinals = null
+                if (activeQueueId() != null) exoPlayer.shuffleOrder = NoShuffleOrder(exoPlayer.mediaItemCount)
+            }
             playListCurrent = playList
-            serviceScope.launch(Dispatchers.IO) {
-                var currentList = db.CurrentListDao().findCurrentList()
-                if (currentList == null) {
-                    currentList = CurrentList(null, playList.id, playList.type.name)
-                    db.CurrentListDao().insert(currentList)
-                } else {
-                    currentList.listID = playList.id
-                    currentList.type = playList.type.name
-                    db.CurrentListDao().update(currentList)
+            serviceScope.launch {
+                db.withTransaction {
+                    val currentList = db.CurrentListDao().findCurrentList()
+                    if (currentList == null) {
+                        db.CurrentListDao().insert(CurrentList(null, playList.id, playList.type.name))
+                    } else {
+                        currentList.listID = playList.id
+                        currentList.type = playList.type.name
+                        db.CurrentListDao().update(currentList)
+                    }
                 }
             }
         }
@@ -658,15 +983,21 @@ class PlayService : MediaLibraryService() {
         val newIds = newQueue.map { it.id }
 
         if (currentIds != newIds) {
+            val active = playListCurrent?.takeIf { it.type == PlayListType.Queue && it.id > 0 }
+            val index = exoPlayer.currentMediaItemIndex
+            val position = exoPlayer.currentPosition.coerceAtLeast(0)
+            val saveId = active?.id?.takeIf { savedOrdinals == null && index in newIds.indices &&
+                newIds.size == timeline.windowCount }
             musicQueue.clear()
             musicQueue.addAll(newQueue)
 
-            // 异步写入数据库
-            serviceScope.launch(Dispatchers.IO) {
+            val snapshot = newQueue.toList()
+            serviceScope.launch {
                 dbQueueWriteMutex.withLock {
-                    db.QueueDao().deleteAllQueue()
-                    if (musicQueue.isNotEmpty()) {
-                        db.QueueDao().insertAll(musicQueue)
+                    db.withTransaction {
+                        db.QueueDao().deleteAllQueue()
+                        db.QueueDao().insertAll(snapshot)
+                        if (saveId != null) db.playback().save(saveId, "", newIds, index, position)
                     }
                 }
             }
@@ -695,11 +1026,30 @@ class PlayService : MediaLibraryService() {
             SharedPreferencesUtils.getGaplessPlayback(this)
     }
 
-    fun applyReplayGainForTrack(track: MusicItem? = currentPlayTrack) {
+    private fun gainKey(path: String?): GainKey? {
         val mode = SharedPreferencesUtils.getReplayGainMode(this)
-        val preampDb = SharedPreferencesUtils.getReplayGainPreampDb(this)
-        val gainDb = ReplayGainReader.computeGainDb(track?.path, mode, preampDb)
-        effectManager.equalizerAudioProcessor.setReplayGain(gainDb)
+        if (mode == SharedPreferencesUtils.REPLAYGAIN_MODE_OFF || path.isNullOrBlank()) return null
+        return GainKey(path, mode, SharedPreferencesUtils.getReplayGainPreampDb(this))
+    }
+
+    private suspend fun readGain(key: GainKey) = withContext(Dispatchers.IO) {
+        ReplayGainReader.computeGainDb(key.path, key.mode, key.preamp)
+    }
+
+    suspend fun applyReplayGainForTrack() = withContext(Dispatchers.Main.immediate) {
+        replayGainSwitch.select(gainKey(currentPlayTrack?.path), ::readGain) {
+            effectManager.equalizerAudioProcessor.setReplayGain(it)
+        }
+    }
+
+    private fun preloadNextGain() {
+        preloadJob?.cancel()
+        incomingGain = null
+        val index = exoPlayer.nextMediaItemIndex
+        if (index !in 0 until exoPlayer.mediaItemCount) return
+        val next = exoPlayer.getMediaItemAt(index)
+        val key = gainKey(next.mediaMetadata.extras?.getString("PATH")) ?: return
+        preloadJob = serviceScope.launch { replayGainSwitch.preload(key) { readGain(it).also { gain -> incomingGain = key.path to gain } } }
     }
 
     private fun updateWidget(isPlaying: Boolean) {
@@ -723,8 +1073,10 @@ class PlayService : MediaLibraryService() {
         sendBroadcast(intent)
     }
 
-    private fun loadLastQueue() {
-        val queue = if (SharedPreferencesUtils.getEnableShuffle(this)) {
+    private suspend fun loadLastQueue() {
+        val plaC = db.CurrentListDao().findCurrentList()
+        val named = plaC?.type == PlayListType.Queue.name && plaC.listID > 0
+        val queue = if (!named && mode(0L)==null && SharedPreferencesUtils.getEnableShuffle(this)) {
             db.QueueDao().findQueueShuffle()
         } else {
             db.QueueDao().findQueue()
@@ -742,9 +1094,22 @@ class PlayService : MediaLibraryService() {
             val idCurrent = SharedPreferencesUtils.getCurrentPlayId(this)
             currentPlayTrack = repository.allTracksLinkedHashMap[idCurrent]
 
-            val plaC = db.CurrentListDao().findCurrentList()
             if (plaC != null) {
-                playListCurrent = AnyListBase(plaC.listID, enumValueOf(plaC.type))
+                playListCurrent = PlayListType.entries.firstOrNull { it.name == plaC.type }?.let { AnyListBase(plaC.listID, it) }
+                if (plaC.type == PlayListType.Queue.name && plaC.listID > 0) {
+                    val queueInfo = db.playback().queue(plaC.listID)
+                    val ids = db.playback().ids(plaC.listID)
+                    val available = ids.indices.filter { repository.allTracksLinkedHashMap.containsKey(ids[it]) }
+                    if (queueInfo != null && available.map { ids[it] } == musicQueue.map { it.id }) {
+                        savedOrdinals = available.takeIf { it.size != ids.size }
+                        restoredIndex = available.indexOf(queueInfo.cursor).takeIf {
+                            it >= 0 && musicQueue[it].id == idCurrent
+                        }
+                        if (restoredIndex != null) restoredPosition = queueInfo.positionMs.coerceAtLeast(0)
+                    } else {
+                        playListCurrent = null
+                    }
+                }
             }
         }
     }
@@ -775,13 +1140,16 @@ class PlayService : MediaLibraryService() {
 //            exoPlayer.setMediaItems(mediaItems)
 
             // 恢复位置
-            val currentIndex = musicQueue.indexOfFirst { it.id == currentPlayTrack?.id }
+            val currentIndex = restoredIndex ?: musicQueue.indexOfFirst { it.id == currentPlayTrack?.id }
                 .let { if (it == -1) 0 else it }
-            var position = SharedPreferencesUtils.getCurrentPosition(this)
-            if (currentPlayTrack != null && position >= currentPlayTrack!!.duration) position = 0
+            var position = restoredPosition ?: SharedPreferencesUtils.getCurrentPosition(this).coerceAtLeast(0)
+            if ((currentPlayTrack?.duration ?: 0L) > 0 && position >= currentPlayTrack!!.duration) position = 0
 
 //            exoPlayer.seekTo(currentIndex, position)
             exoPlayer.setMediaItems(mediaItems, currentIndex, position)
+            val id = activeQueueId()
+            if (id != null) restoreMode(id)
+            else if (exoPlayer.shuffleModeEnabled) mode(0L)?.let(::order)
             exoPlayer.prepare()
             exoPlayer.playWhenReady = false // 默认不自动播放
         }
@@ -869,6 +1237,9 @@ class PlayService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        logPlayback(false)
+        checkpointQueue()
+        exoPlayer.removeListener(playerListener)
         // 取消所有协程
         trackSwitchJob?.cancel()
         serviceJob.cancel()
@@ -878,6 +1249,8 @@ class PlayService : MediaLibraryService() {
 
         SharedPreferencesUtils.saveCurrentDuration(this, exoPlayer.currentPosition)
 
+        currentOutput = null
+        Studio.processor = null
         effectManager.release()
         if (this::usbDacManager.isInitialized) {
             usbDacManager.release()

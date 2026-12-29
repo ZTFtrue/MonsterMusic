@@ -7,6 +7,14 @@ import androidx.room.TypeConverters
 import com.ztftrue.music.sqlData.IntArrayConverters
 import com.ztftrue.music.utils.Utils
 
+// New profiles and explicit resets only. Keep persisted values, including zero.
+object EffectDefaults {
+    const val BASS = 500
+    const val SPATIAL = 450
+    const val SEMITONES = -12
+    const val MIX = 0.35f
+}
+
 // because Aux make an error
 @Entity(tableName = "aux")
 data class Auxr(
@@ -24,10 +32,10 @@ data class Auxr(
     @field:TypeConverters(IntArrayConverters::class)
     @ColumnInfo var equalizerBand: IntArray,
     @ColumnInfo(defaultValue = "0") var virtualizerEnabled: Boolean = false, // 虚拟环绕开关
-    @ColumnInfo(defaultValue = "0") var virtualizerStrength: Int = 0,        // 强度 (0 - 1000)
+    @ColumnInfo(defaultValue = "0") var virtualizerStrength: Int = EffectDefaults.SPATIAL,        // 强度 (0 - 1000)
     // --- Bass Boost ---
     @ColumnInfo(defaultValue = "0") var bassBoostEnabled: Boolean = false,
-    @ColumnInfo(defaultValue = "0") var bassBoostStrength: Int = 0,
+    @ColumnInfo(defaultValue = "0") var bassBoostStrength: Int = EffectDefaults.BASS,
     // --- Equalizer ---
     @ColumnInfo(defaultValue = "0") var equalizerType: Int = 0,
     @ColumnInfo(defaultValue = "'Custom'") var selectedPreset: String = Utils.custom,
@@ -57,9 +65,9 @@ data class Auxr(
     @ColumnInfo(defaultValue = "0.5") var flangerMix: Float = 0.5f,
     // --- Polyphony ---
     @ColumnInfo(defaultValue = "0") var polyphonyEnabled: Boolean = false,
-    @ColumnInfo(defaultValue = "0") var polyphonySemitones: Int = 0,
+    @ColumnInfo(defaultValue = "0") var polyphonySemitones: Int = EffectDefaults.SEMITONES,
     @ColumnInfo(defaultValue = "0.0") var polyphonyDetune: Float = 0.0f,
-    @ColumnInfo(defaultValue = "0.5") var polyphonyMix: Float = 0.5f,
+    @ColumnInfo(defaultValue = "0.5") var polyphonyMix: Float = EffectDefaults.MIX,
     // --- Preamp ---
     @ColumnInfo(defaultValue = "0") var preampEnabled: Boolean = false,
     @ColumnInfo(defaultValue = "0.0") var preampGain: Float = 0.0f

@@ -168,6 +168,7 @@ fun QueuePage(
                 modifier = Modifier
                     .padding(it)
             ) {
+                PlaybackTools(musicViewModel)
                 TracksListView(
                     musicViewModel,
                     QueuePlayList, musicList, showIndicator

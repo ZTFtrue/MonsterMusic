@@ -235,7 +235,7 @@ fun MusicItemView(
                     }
 
                     OperateType.RemoveFromQueue -> {
-                        val indexM =
+                        val indexM = if (playList.type == PlayListType.Queue) index else
                             viewModel.musicQueue.indexOfFirst { musicItem -> musicItem.id == music.id }
                         if (indexM == -1) return@OperateDialog
                         val bundle = Bundle()
@@ -380,9 +380,7 @@ fun MusicItemView(
                             viewModel.browser?.prepare()
                         } else {
                             // don't need switch queue
-                            val index =
-                                viewModel.musicQueue.indexOfFirst { musicItem -> musicItem.id == music.id }
-                            if (music.id == viewModel.currentPlay.value?.id) {
+                            if (index == viewModel.browser?.currentMediaItemIndex) {
                                 if (viewModel.browser?.isPlaying == true) {
                                     viewModel.browser?.pause()
                                 } else {

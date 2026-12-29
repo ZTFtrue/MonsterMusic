@@ -238,6 +238,7 @@ class MusicLibraryRepository(private val context: Context) {
         if (hasFolderFilter) {
             val validAlbumIds = allTracksLinkedHashMap.values.map { it.albumId }.toSet()
             val validAlbumNames = if (needMerge) allTracksLinkedHashMap.values.map { it.album.trim().lowercase() }.toSet() else emptySet()
+            val counts = LibraryCounts(allTracksLinkedHashMap.values, needMerge)
             val iterator = albumsLinkedHashMap.iterator()
             while (iterator.hasNext()) {
                 val entry = iterator.next()
@@ -246,9 +247,7 @@ class MusicLibraryRepository(private val context: Context) {
                 if (!hasTrack) {
                     iterator.remove()
                 } else {
-                    val count = allTracksLinkedHashMap.values.count {
-                        mergedIds.contains(it.albumId) || (needMerge && it.album.trim().equals(entry.value.name.trim(), ignoreCase = true) && (entry.value.artist.isBlank() || entry.value.artist.equals("Unknown", ignoreCase = true) || it.artist.trim().equals(entry.value.artist.trim(), ignoreCase = true)))
-                    }
+                    val count = counts.count(mergedIds,entry.value.name,entry.value.artist)
                     entry.value.trackNumber = count
                 }
             }
@@ -272,14 +271,14 @@ class MusicLibraryRepository(private val context: Context) {
                         (SharedPreferencesUtils.getBlacklistFolders(context).isNotEmpty() ||
                                 !context.getSharedPreferences("scan_config", Context.MODE_PRIVATE).getString("ignore_folders", "").isNullOrEmpty()))
         if (hasFolderFilter) {
-            val validArtistIds = allTracksLinkedHashMap.values.map { it.artistId }.toSet()
+            val counts = allTracksLinkedHashMap.values.groupingBy { it.artistId }.eachCount()
             val iterator = artistsLinkedHashMap.iterator()
             while (iterator.hasNext()) {
                 val entry = iterator.next()
-                if (!validArtistIds.contains(entry.key)) {
+                if (entry.key !in counts) {
                     iterator.remove()
                 } else {
-                    val count = allTracksLinkedHashMap.values.count { it.artistId == entry.key }
+                    val count = counts.getValue(entry.key)
                     entry.value.trackNumber = count
                 }
             }

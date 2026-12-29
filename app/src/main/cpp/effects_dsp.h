@@ -22,40 +22,13 @@ static inline float undenormalise(float x) {
     return x;
 }
 
-// Optimized soft clipping: asymptotic saturation towards 1.0f without hard-clipping discontinuity
-static inline float soft_clip_optimized(float x) {
-    if (isnan(x)) return 0.0f;
-    if (x > 0.95f) {
-        float diff = x - 0.95f;
-        float res = 0.95f + (0.05f * diff) / (0.05f + diff);
-        return res;
-    } else if (x < -0.95f) {
-        float diff = -0.95f - x;
-        float res = -0.95f - (0.05f * diff) / (0.05f + diff);
-        return res;
-    }
-    return x;
+// A stable feedback loop may legitimately exceed digital full scale inside
+// the float graph. Leave 36 dB of internal headroom; the output limiter is
+// applied once after all stages. Reject corrupt state before it recirculates.
+static inline float feedback_sample(float x) {
+    if (!isfinite(x)) return 0.f;
+    return undenormalise(fminf(64.f,fmaxf(-64.f,x)));
 }
-
-// Original soft clipping formula (res reaches up to ~1.95f, intended for use with peak tracking & scaling)
-static inline float soft_clip_original(float x) {
-    if (isnan(x)) return 0.0f;
-    if (x > 0.95f) {
-        float diff = x - 0.95f;
-        float res = 0.95f + diff / (1.0f + diff);
-        return res;
-    } else if (x < -0.95f) {
-        float diff = -0.95f - x;
-        float res = -0.95f - diff / (1.0f + diff);
-        return res;
-    }
-    return x;
-}
-
-static inline float soft_clip(float x) {
-    return soft_clip_optimized(x);
-}
-
 
 // =========================================================================
 // 0. Bass Boost (Resonant Low-Shelf Filter)
@@ -64,6 +37,8 @@ typedef struct {
     float sample_rate;
     int enabled;
     float strength;           // 0.0f .. 1.0f (mapped from 0 .. 1000)
+    float coeff[5];
+    int ramp, primed;
     float gain_db;            // 0.0f .. +15.0f dB
 
     // Low-shelf biquad filter coefficients
@@ -88,21 +63,26 @@ typedef struct {
     float sample_rate;
     int enabled;
     float strength;           // 0.0f .. 1.0f (mapped from 0 .. 1000)
+    float current_strength;
     float headroom;
 
     // Bass anchor 1-pole filter state
-    float bass_lp_left;
-    float bass_lp_right;
+    float side_lp;
     float bass_alpha;
 
+    // Energy and gain state for 10 ms stereo windows.
+    float mid_sum, side_sum, mid_power, side_power;
+    float lift, increment, makeup;
+    int window, remaining;
+
     // Binaural cross-feed delay & head-shadow lowpass
-    float* cross_buf_left;
-    float* cross_buf_right;
+    float* cross_buf_mid;
+    float* cross_buf_side;
     int cross_buf_size;
     int cross_head;
     int cross_delay_samples;
-    float cross_lp_left;
-    float cross_lp_right;
+    float cross_mid;
+    float cross_side;
     float cross_alpha;
 } Virtualizer3D;
 
@@ -110,6 +90,7 @@ Virtualizer3D* virtualizer_create(float sample_rate);
 void virtualizer_destroy(Virtualizer3D* v);
 void virtualizer_reset(Virtualizer3D* v);
 void virtualizer_set_params(Virtualizer3D* v, int enabled, float strength, float sample_rate);
+void virtualizer_protect(Virtualizer3D *v, float *left, float *right, int count);
 void virtualizer_process(Virtualizer3D* v, float* left, float* right, int count);
 
 // =========================================================================
@@ -135,6 +116,7 @@ typedef struct {
 typedef struct {
     float sample_rate;
     int enabled;
+    int preserve_dry;
     float room_size;          // 0.0f .. 1.0f
     float damping;            // 0.0f .. 1.0f
     float mix;                // 0.0f .. 1.0f
@@ -187,6 +169,7 @@ typedef struct {
     float sample_rate;
     int enabled;
     float rate;               // 0.05f .. 3.0f Hz
+    float current_feedback;
     float depth;              // 0.0f .. 1.0f
     float feedback;           // -0.85f .. 0.85f
     float mix;                // 0.0f .. 1.0f
@@ -237,6 +220,9 @@ void polyphony_process(PolyphonyEffect* p, float* left, float* right, int count)
 typedef struct {
     float sample_rate;
     int enabled;
+    float current_feedback;
+    float active_time, next_time;
+    int tap_remaining, tap_length;
     float delay_time;         // 0.01f .. 2.0f seconds (default 0.35s)
     float feedback;           // 0.0f .. 0.85f (default 0.4f)
     float mix;                // 0.0f .. 1.0f (default 0.4f)

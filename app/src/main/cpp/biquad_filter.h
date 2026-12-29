@@ -34,10 +34,20 @@ typedef struct {
 } BiquadFilter;
 
 typedef struct {
+    BiquadFilter current, next, target;
+    int remaining, pending;
+} FilterStage;
+
+enum DspStage { POLY, DELAY, CHORUS, FLANGER, ECHO, REVERB, BASS, SPATIAL, STAGES };
+
+typedef struct {
     float* buffer;
     int size;
     int position;
     float decay;
+    float loop_gain, return_gain;
+    float source_power, tap_power, cross_power, reserve;
+    int power_count, hold;
     int feedback;
     float sample_rate;
 } EchoDelay;
@@ -47,11 +57,38 @@ typedef struct {
     int band_count;
     float sample_rate;
     int eq_type;              // 0 = IIR, 1 = FFT
-    BiquadFilter* filters;    // channel_count * band_count
+    FilterStage* filters;    // channel_count * band_count
     float* channel_maxs;      // [channel_count]
-    float limiter_envelope;   // Stereo-linked peak limiter envelope with hold + slow release
+    double ceiling, release_scale;
+    int force_limit;
+    double limiter_envelope;   // Stereo-linked peak limiter envelope with hold + slow release
     int limiter_hold_counter; // Remaining hold frames before limiter release begins
     float eq_headroom_current;// Smoothed automatic EQ headroom gain
+    float headroom_target;
+    int response_dirty, last_eq_active;
+    int safe_effects;
+    int ramp_length, eq_wet, fft_mix, fft_warmup;
+    struct SweepState {
+        float input, output, tap, gain, step;
+        float xx, yy, tt, zz;  // Partial eight-frame power sums.
+        float reference, actual, trim, trimstep;
+        int count;
+    } sweep[2][2];
+    struct StackLevel { float reference, power, gain, last, avg; } level[2];
+    float balance_amount, stack_wet, stack_lift, stack_program;
+    float wet[STAGES]; // Fractional levels preserve quiet returns at low sample rates.
+    struct DelayMeter {
+        float input, tap, cross_l, cross_r, reserve;
+        int count, hold;
+    } delay_meter;
+    float reverb_position; // Retain slider precision near full wet across short blocks.
+    int transitions_pending;
+    // Align bypass/IIR with the overlap-add output once FFT is engaged.
+    float *dry_delay;
+    int delay_pos, delay_fill, delayed;
+    double limiter_activity;
+    struct PeakLimiter *peak;
+    int lookahead, lookahead_fill;
     float** channel_buffers;  // [channel_count][buffer_capacity]
     int buffer_capacity;
     EchoDelay* channel_delays;// [channel_count]
@@ -132,7 +169,12 @@ void biquad_equalizer_set_replay_gain(BiquadEqualizer* eq, float gain_db);
 // vis_out: optional float buffer for mixed output samples for FFT visualization
 // max_vis_count: max samples to write to vis_out
 // actual_vis_count: receives number of samples written to vis_out
-void biquad_equalizer_process_pcm(
+// Returns produced frames. At EOS, drain once into fft_size + lookahead frames of storage.
+int biquad_equalizer_drain_stream(BiquadEqualizer *eq, void *output, int channels,
+                                  int encoding, int active, int echo, int gapless);
+int biquad_equalizer_drain(BiquadEqualizer *eq, void *output, int channels,
+                           int encoding, int eq_active, int echo_active);
+int biquad_equalizer_process_pcm(
     BiquadEqualizer* eq,
     const void* input,
     void* output,

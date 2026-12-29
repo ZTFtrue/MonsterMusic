@@ -22,8 +22,8 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
-    - name: Run Unit Tests
-      run: ./gradlew testDebugUnitTest
+    - name: Run native DSP and Android unit tests
+      run: ./gradlew :app:nativeDspTest :app:testDebugUnitTest
 
     - name: Decode Release Keystore
       if: env.SIGNING_KEY != ''

@@ -33,6 +33,7 @@ import com.ztftrue.music.ui.other.SearchPage
 import com.ztftrue.music.ui.other.SettingsPage
 import com.ztftrue.music.ui.other.TracksSelectPage
 import com.ztftrue.music.ui.play.PlayingPage
+import com.ztftrue.music.ui.play.StudioEqPage
 import com.ztftrue.music.ui.public.QueuePage
 import com.ztftrue.music.ui.public.TracksListPage
 import com.ztftrue.music.utils.MutableListExtension.removeLastSafe
@@ -133,6 +134,13 @@ fun BaseLayout(
                         SearchPage(
                             musicViewModel = musicViewModel,
                             navController,
+                        )
+                    }
+
+                    is Router.StudioEqPage -> NavEntry(key) {
+                        StudioEqPage(
+                            musicViewModel = musicViewModel,
+                            navController = navController,
                         )
                     }
 

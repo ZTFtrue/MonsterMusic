@@ -17,7 +17,6 @@ import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.ztftrue.music.utils.SharedPreferencesUtils
-import java.util.concurrent.Executors
 
 @UnstableApi
 class UsbDacManager(
@@ -40,7 +39,7 @@ class UsbDacManager(
     private var exoPlayer: ExoPlayer? = null
 
     // Track state
-    var isEnabled: Boolean = SharedPreferencesUtils.getBitPerfectUsbEnabled(context)
+    @Volatile var isEnabled: Boolean = SharedPreferencesUtils.getBitPerfectUsbEnabled(context)
         private set
     var connectedUsbDevice: AudioDeviceInfo? = null
         private set
@@ -92,7 +91,7 @@ class UsbDacManager(
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private var mixerAttributesListener: AudioManager.OnPreferredMixerAttributesChangedListener? = null
-    private val executor = Executors.newSingleThreadExecutor()
+    private var requestedFormat: AudioFormat? = null
 
     fun init(player: ExoPlayer) {
         this.exoPlayer = player
@@ -109,14 +108,18 @@ class UsbDacManager(
                 val listener = AudioManager.OnPreferredMixerAttributesChangedListener { attributes, device, mixerAttributes ->
                     if (attributes.usage == AudioAttributes.USAGE_MEDIA && device.id == connectedUsbDevice?.id) {
                         Log.i(TAG, "Preferred mixer attributes changed on HAL: behavior=${mixerAttributes?.mixerBehavior}")
-                        if (mixerAttributes?.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT) {
-                            isBitPerfectActive = true
+                        if (requestedFormat != null && (mixerAttributes?.format != requestedFormat ||
+                            mixerAttributes?.mixerBehavior != AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT)) {
+                            requestedFormat = null
+                            effectManager.setBitPerfectMode(false)
+                            isBitPerfectActive = false
+                            statusDescription = "USB (DSP)"
                         }
                         notifyStatusUpdate()
                     }
                 }
                 mixerAttributesListener = listener
-                audioManager.addOnPreferredMixerAttributesChangedListener(executor, listener)
+                audioManager.addOnPreferredMixerAttributesChangedListener(context.mainExecutor, listener)
             } catch (t: Throwable) {
                 Log.w(TAG, "Failed to register OnPreferredMixerAttributesChangedListener", t)
             }
@@ -134,6 +137,10 @@ class UsbDacManager(
         SharedPreferencesUtils.saveBitPerfectUsbEnabled(context, enabled)
         Log.i(TAG, "Bit-perfect USB passthrough enabled state set to: $enabled")
         applyConfiguration()
+    }
+
+    fun onPlaybackSettingsChanged() {
+        if (isEnabled && connectedUsbDevice != null) applyConfiguration()
     }
 
     fun onAudioSinkConfigured(format: Format) {
@@ -164,6 +171,13 @@ class UsbDacManager(
         }
     }
 
+    private var actualRoute: Int? = null
+
+    fun onActualRoute(device: AudioDeviceInfo) {
+        actualRoute = device.id
+        onPlaybackSettingsChanged()
+    }
+
     private fun applyConfiguration() {
         val dac = connectedUsbDevice
         val player = exoPlayer
@@ -183,106 +197,65 @@ class UsbDacManager(
             return
         }
 
-        val sampleRate = if (format.sampleRate > 0) format.sampleRate else 44100
-        val channelCount = if (format.channelCount > 0) format.channelCount else 2
-        val channelMask = if (channelCount == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
-
         val encoding = when (format.pcmEncoding) {
             C.ENCODING_PCM_16BIT -> AudioFormat.ENCODING_PCM_16BIT
-            C.ENCODING_PCM_24BIT -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    AudioFormat.ENCODING_PCM_24BIT_PACKED
-                } else {
-                    AudioFormat.ENCODING_PCM_FLOAT
-                }
-            }
-            C.ENCODING_PCM_32BIT -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    AudioFormat.ENCODING_PCM_32BIT
-                } else {
-                    AudioFormat.ENCODING_PCM_FLOAT
-                }
-            }
             C.ENCODING_PCM_FLOAT -> AudioFormat.ENCODING_PCM_FLOAT
-            else -> AudioFormat.ENCODING_PCM_16BIT
+            else -> AudioFormat.ENCODING_INVALID
         }
-
-        val bitDepthStr = when (format.pcmEncoding) {
-            C.ENCODING_PCM_16BIT -> "16-bit"
-            C.ENCODING_PCM_24BIT -> "24-bit"
-            C.ENCODING_PCM_32BIT -> "32-bit"
-            C.ENCODING_PCM_FLOAT -> "32-bit float"
-            else -> "PCM"
+        val mask = when (format.channelCount) {
+            1 -> AudioFormat.CHANNEL_OUT_MONO
+            2 -> AudioFormat.CHANNEL_OUT_STEREO
+            else -> AudioFormat.CHANNEL_INVALID
         }
-
-        // Android 14+ (API 34+) Native Bit-Perfect Support
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            var appliedBitPerfect = false
-            try {
-                val supportedMixerAttrs = audioManager.getSupportedMixerAttributes(dac)
-                Log.d(TAG, "Supported mixer attributes count for ${dac.productName}: ${supportedMixerAttrs.size}")
-
-                // Search for an existing bit-perfect attribute matching our stream
-                val matchingAttr = supportedMixerAttrs.firstOrNull { attr ->
-                    attr.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT &&
-                            attr.format.sampleRate == sampleRate &&
-                            attr.format.channelMask == channelMask
-                }
-
-                val mixerAttrToSet = matchingAttr ?: run {
-                    val targetFormat = AudioFormat.Builder()
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(channelMask)
-                        .setEncoding(encoding)
-                        .build()
-                    AudioMixerAttributes.Builder(targetFormat)
-                        .setMixerBehavior(AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT)
-                        .build()
-                }
-
-                val success = audioManager.setPreferredMixerAttributes(
-                    platformAudioAttributes,
-                    dac,
-                    mixerAttrToSet
-                )
-
-                if (success) {
-                    lastPreferredDevice = dac
-                    player?.setPreferredAudioDevice(dac)
-                    effectManager.setBitPerfectMode(true)
-                    isBitPerfectActive = true
-                    appliedBitPerfect = true
-                    statusDescription = "$sampleRate Hz / $bitDepthStr (Bit-Perfect)"
-                    Log.i(TAG, "Successfully applied MIXER_BEHAVIOR_BIT_PERFECT: $statusDescription on ${dac.productName}")
-                } else {
-                    Log.w(TAG, "setPreferredMixerAttributes returned false for $sampleRate Hz on ${dac.productName}")
-                }
-            } catch (t: Throwable) {
-                Log.e(TAG, "Exception configuring bit-perfect mixer attributes", t)
-            }
-
-            if (!appliedBitPerfect) {
-                // Fallback to direct routing if bit-perfect flag was rejected by HAL
-                player?.setPreferredAudioDevice(dac)
-                effectManager.setBitPerfectMode(true)
-                isBitPerfectActive = false
-                statusDescription = "$sampleRate Hz / $bitDepthStr (Direct USB Routing)"
-                Log.i(TAG, "Using direct routing fallback: $statusDescription on ${dac.productName}")
-            }
-        } else {
-            // Android < 14 (API 23 - 33): Direct routing via setPreferredAudioDevice + DSP bypass
-            player?.setPreferredAudioDevice(dac)
-            effectManager.setBitPerfectMode(true)
+        player?.setPreferredAudioDevice(dac)
+        if (actualRoute != null && actualRoute != dac.id) {
+            requestedFormat = null
             isBitPerfectActive = false
-            statusDescription = "$sampleRate Hz / $bitDepthStr (Direct USB Routing)"
-            Log.i(TAG, "Pre-Android 14 direct USB routing: $statusDescription on ${dac.productName}")
+            effectManager.setBitPerfectMode(false)
+            statusDescription = "Non-USB route (DSP)"
+            notifyStatusUpdate()
+            return
         }
-
+        // A mixer preference cannot prove the actual AudioTrack route or the bits at the DAC.
+        isBitPerfectActive = false
+        requestedFormat = null
+        if (Build.VERSION.SDK_INT >= 34) {
+            try {
+                lastPreferredDevice?.takeIf { it.id != dac.id }?.let {
+                    audioManager.clearPreferredMixerAttributes(platformAudioAttributes, it)
+                    lastPreferredDevice = null
+                }
+                val profile = com.ztftrue.music.effects.Studio.profile.value
+                val match = audioManager.getSupportedMixerAttributes(dac).firstOrNull {
+                    encoding != AudioFormat.ENCODING_INVALID && mask != AudioFormat.CHANNEL_INVALID &&
+                        it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT &&
+                        it.format.sampleRate == format.sampleRate && it.format.channelMask == mask &&
+                        it.format.encoding == encoding
+                }
+                if (profile.rate == 0 && profile.mix == 0 && match != null && player?.volume == 1f &&
+                    player.playbackParameters == androidx.media3.common.PlaybackParameters.DEFAULT &&
+                    audioManager.setPreferredMixerAttributes(platformAudioAttributes, dac, match)) {
+                    lastPreferredDevice = dac
+                    val readback = audioManager.getPreferredMixerAttributes(platformAudioAttributes, dac)
+                    if (readback == match) requestedFormat = match.format
+                }
+                if (requestedFormat == null) {
+                    lastPreferredDevice?.let { audioManager.clearPreferredMixerAttributes(platformAudioAttributes, it) }
+                    lastPreferredDevice = null
+                }
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Cannot verify mixer preference", e)
+            }
+        }
+        effectManager.setBitPerfectMode(requestedFormat != null)
+        statusDescription = if (requestedFormat != null)
+            "${format.sampleRate} Hz USB (Bit-Perfect requested, unverified)" else "USB (DSP)"
         notifyStatusUpdate()
     }
 
     private fun clearBitPerfect(dac: AudioDeviceInfo?) {
-        val targetDevice = dac ?: lastPreferredDevice
+        requestedFormat = null
+        val targetDevice = lastPreferredDevice ?: dac
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && targetDevice != null) {
             try {
                 audioManager.clearPreferredMixerAttributes(platformAudioAttributes, targetDevice)
@@ -323,7 +296,6 @@ class UsbDacManager(
         }
 
         clearBitPerfect(connectedUsbDevice)
-        executor.shutdown()
         exoPlayer = null
     }
 }

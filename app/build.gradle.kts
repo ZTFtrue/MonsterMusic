@@ -33,6 +33,7 @@ android {
     }
 
     sourceSets {
+        getByName("androidTest").assets.srcDir("schemas")
         if (supportVideo) {
             getByName("debug") {
                 manifest.srcFile("src/apk/AndroidManifest.xml")
@@ -234,6 +235,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
+    androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
@@ -289,4 +291,16 @@ tasks.register("copyReleaseApks") {
 
 tasks.matching { it.name == "assembleRelease" }.configureEach {
     finalizedBy("copyReleaseApks")
+}
+
+val nativeDspTest by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Run host PCM, limiter, transition and FFT regression tests"
+    commandLine("sh", "src/test/cpp/run_tests.sh")
+}
+
+if (!System.getProperty("os.name").startsWith("Windows")) {
+    tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
+        dependsOn(nativeDspTest)
+    }
 }

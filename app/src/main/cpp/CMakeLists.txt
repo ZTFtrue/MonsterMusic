@@ -7,6 +7,11 @@ add_library(monster_audio SHARED
     fft.c
     effects_dsp.c
     biquad_jni.c
+    resampler.c
+    resampler_jni.c
+    aaudio_output.c
+    aaudio_jni.c
+    uac_native.c
     ffmpeg_fix.c
     midi_synth.c
     midi_jni.c
@@ -18,6 +23,7 @@ find_library(log-lib log)
 
 target_link_libraries(monster_audio
     ${log-lib}
+    aaudio
     m
     dl
 )

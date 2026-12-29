@@ -1,5 +1,6 @@
 package com.ztftrue.music
 
+import com.ztftrue.music.sqlData.model.EffectDefaults
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.ContentUris
@@ -226,9 +227,9 @@ class MusicViewModel : ViewModel() {
     var showSpeedFine = mutableStateOf(false)
 
     var enableBassBoost = mutableStateOf(false)
-    var bassBoostStrength = mutableIntStateOf(0)
+    var bassBoostStrength = mutableIntStateOf(EffectDefaults.BASS)
 
-    var virtualStrength = mutableIntStateOf(0)
+    var virtualStrength = mutableIntStateOf(EffectDefaults.SPATIAL)
     var enableVirtual = mutableStateOf(false)
 
     // Preamp
@@ -256,9 +257,9 @@ class MusicViewModel : ViewModel() {
 
     // Polyphony
     var enablePolyphony = mutableStateOf(false)
-    var polyphonySemitones = mutableIntStateOf(0)
+    var polyphonySemitones = mutableIntStateOf(EffectDefaults.SEMITONES)
     var polyphonyDetune = mutableFloatStateOf(0.0f)
-    var polyphonyMix = mutableFloatStateOf(0.5f)
+    var polyphonyMix = mutableFloatStateOf(EffectDefaults.MIX)
 
     // Delay Effect
     var enableDelay = mutableStateOf(false)
@@ -392,13 +393,13 @@ class MusicViewModel : ViewModel() {
         echoFeedBack.value = false
 
         enableBassBoost.value = false
-        bassBoostStrength.intValue = 0
+        bassBoostStrength.intValue = EffectDefaults.BASS
 
         enablePreamp.value = false
         preampGain.floatValue = 0.0f
 
         enableVirtual.value = false
-        virtualStrength.intValue = 0
+        virtualStrength.intValue = EffectDefaults.SPATIAL
 
         enableReverb.value = false
         reverbRoomSize.floatValue = 0.5f
@@ -417,9 +418,9 @@ class MusicViewModel : ViewModel() {
         flangerMix.floatValue = 0.5f
 
         enablePolyphony.value = false
-        polyphonySemitones.intValue = 0
+        polyphonySemitones.intValue = EffectDefaults.SEMITONES
         polyphonyDetune.floatValue = 0.0f
-        polyphonyMix.floatValue = 0.5f
+        polyphonyMix.floatValue = EffectDefaults.MIX
 
         enableDelay.value = false
         delayEffectTime.floatValue = 0.35f
@@ -574,11 +575,11 @@ class MusicViewModel : ViewModel() {
         delayTime.floatValue = resultData.getFloat("delayTime")
         decay.floatValue = resultData.getFloat("decay")
         enableEcho.value = resultData.getBoolean("echoActive")
-        bassBoostStrength.intValue = resultData.getInt("bassBoostStrength", 0)
+        bassBoostStrength.intValue = resultData.getInt("bassBoostStrength", EffectDefaults.BASS)
         enableBassBoost.value = resultData.getBoolean("enableBassBoost", false)
         preampGain.floatValue = resultData.getFloat("preampGain", 0.0f)
         enablePreamp.value = resultData.getBoolean("enablePreamp", false)
-        virtualStrength.intValue = resultData.getInt("virtualStrength")
+        virtualStrength.intValue = resultData.getInt("virtualStrength", EffectDefaults.SPATIAL)
         enableVirtual.value = resultData.getBoolean("enableVirtual")
         echoFeedBack.value = resultData.getBoolean("echoFeedBack")
 
@@ -599,9 +600,9 @@ class MusicViewModel : ViewModel() {
         flangerMix.floatValue = resultData.getFloat("flangerMix", 0.5f)
 
         enablePolyphony.value = resultData.getBoolean("enablePolyphony", false)
-        polyphonySemitones.intValue = resultData.getInt("polyphonySemitones", 0)
+        polyphonySemitones.intValue = resultData.getInt("polyphonySemitones", EffectDefaults.SEMITONES)
         polyphonyDetune.floatValue = resultData.getFloat("polyphonyDetune", 0.0f)
-        polyphonyMix.floatValue = resultData.getFloat("polyphonyMix", 0.5f)
+        polyphonyMix.floatValue = resultData.getFloat("polyphonyMix", EffectDefaults.MIX)
 
         enableDelay.value = resultData.getBoolean("enableDelay", false)
         delayEffectTime.floatValue = resultData.getFloat("delayEffectTime", 0.35f)

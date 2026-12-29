@@ -10,6 +10,7 @@ import com.ztftrue.music.utils.Utils
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.pow
 
 @UnstableApi
@@ -41,6 +42,11 @@ class EqualizerAudioProcessor : AudioProcessor {
     private var nativeEqualizerHandle: Long = 0L
 
     private external fun initNativeEqualizer(channelCount: Int, bandCount: Int, sampleRate: Float): Long
+    private external fun drainCapacityNative(handle: Long): Int
+    private external fun drainNative(
+        handle: Long, output: ByteBuffer, channels: Int, encoding: Int, active: Boolean, echo: Boolean,
+        gapless: Boolean
+    ): Int
     private external fun freeNativeEqualizer(handle: Long)
     private external fun resetNativeEqualizer(handle: Long)
     private external fun resetLimiterNative(handle: Long)
@@ -62,6 +68,7 @@ class EqualizerAudioProcessor : AudioProcessor {
         feedback: Boolean,
         sampleRate: Float
     )
+    private external fun hasPendingGainNative(handle: Long): Boolean
     private external fun processPcmDirectNative(
         handle: Long,
         inputBuffer: ByteBuffer,
@@ -71,6 +78,7 @@ class EqualizerAudioProcessor : AudioProcessor {
         encoding: Int,
         eqActive: Boolean,
         echoActive: Boolean,
+        fadePosition: Int,
         visArray: FloatArray?
     ): Int
     private external fun setEqualizerTypeNative(handle: Long, type: Int)
@@ -140,6 +148,43 @@ class EqualizerAudioProcessor : AudioProcessor {
     )
 
     private var equalizerActive = false
+    private var studio = Profile()
+    @Volatile internal var loudness: IntegratedLoudness? = null
+        private set
+    internal val studioRate get() = currentSampleRate
+    private external fun setPeakNative(handle: Long, db: Float, release: Float, force: Boolean, safe: Boolean)
+
+    private fun applyPreamp() {
+        if (nativeEqualizerHandle == 0L) return
+        // Keep the same master gain across PEQ switches in safe mode.
+        if (!studio.advanced && studio.protection == 2)
+            setPreampNative(nativeEqualizerHandle, preampActive, preampGainDb.coerceIn(-6f, 3f))
+        else if (studio.enabled) setPreampNative(nativeEqualizerHandle, true, studio.pre)
+        else setPreampNative(nativeEqualizerHandle, preampActive, preampGainDb)
+    }
+
+    internal fun applyStudio(value: Profile) = lock.withLock {
+        val previous = studio
+        studio = value
+        if (previous.meter != value.meter) resetMeter()
+        if (nativeEqualizerHandle != 0L) {
+            setPeakNative(nativeEqualizerHandle,value.peak,value.release,value.protection==2 || mixing,!value.advanced)
+            if (value.advanced != previous.advanced) applyBass()
+            if (value.advanced != previous.advanced || value.protection != previous.protection ||
+                value.enabled != previous.enabled || value.bands != previous.bands ||
+                value.pre != previous.pre || value.channelLinked != previous.channelLinked ||
+                value.rightBands != previous.rightBands) {
+                setEqualizerTypeNative(nativeEqualizerHandle, if (studio.enabled) 0 else equalizerType)
+                applyPreamp()
+                restoreBands()
+            }
+        }
+    }
+
+    private fun resetMeter() {
+        loudness = if (studio.meter && inputAudioFormat.sampleRate > 0)
+            IntegratedLoudness(inputAudioFormat.sampleRate, inputAudioFormat.channelCount) else null
+    }
     private var echoActive = false
     @Volatile
     private var visualizationAudioActive = false
@@ -216,26 +261,50 @@ class EqualizerAudioProcessor : AudioProcessor {
     private var bypassFadeInTotal: Int = 0
     private var bypassFadeInPos: Int = 0
 
+    @Volatile
     var bitPerfectMode: Boolean = false
     var gaplessMode: Boolean = true
     var trackEffectMode: Boolean = false
     private var replayGainDb: Float = 0.0f
+    private var mixing = false
+    @Volatile internal var gainDb = 0f
+        private set
+    internal fun mixing(active: Boolean) = lock.withLock {
+        mixing = active
+        if (nativeEqualizerHandle != 0L) {
+            setReplayGainNative(nativeEqualizerHandle,if (active) 0f else replayGainDb)
+            setPeakNative(nativeEqualizerHandle,studio.peak,studio.release,studio.protection==2 || active,!studio.advanced)
+        }
+    }
     private var replayGainActive: Boolean = false
 
     private val lock = ReentrantLock()
 
-    override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        if (bitPerfectMode) {
-            this.inputAudioFormat = AudioProcessor.AudioFormat.NOT_SET
-            this.outputAudioFormat = AudioProcessor.AudioFormat.NOT_SET
-            return AudioProcessor.AudioFormat.NOT_SET
-        }
-        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
-            return AudioProcessor.AudioFormat.NOT_SET
-        }
+    private var pendingFormat: AudioProcessor.AudioFormat? = null
+    private var tailBuffer = EMPTY_BUFFER
+    private var tailReady = false
 
+    // Media3 may configure the next format before draining the old one.
+    // Commit only on flush, so EOS still uses the old handle and frame size.
+    override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        val format = if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT ||
+                inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) {
+            inputAudioFormat
+        } else AudioProcessor.AudioFormat.NOT_SET
+        // Keep the valid format ready if the USB preference is revoked mid-stream.
+        pendingFormat = format
+        return if (bitPerfectMode) AudioProcessor.AudioFormat.NOT_SET else format
+    }
+
+    private fun activateFormat(inputAudioFormat: AudioProcessor.AudioFormat) {
         this.inputAudioFormat = inputAudioFormat
         this.outputAudioFormat = inputAudioFormat
+        if (inputAudioFormat == AudioProcessor.AudioFormat.NOT_SET) {
+            if (nativeEqualizerHandle != 0L) freeNativeEqualizer(nativeEqualizerHandle)
+            nativeEqualizerHandle = 0L
+            tailBuffer = EMPTY_BUFFER
+            return
+        }
         this.currentSampleRate = inputAudioFormat.sampleRate
         this.bypassFadeInTotal = (inputAudioFormat.sampleRate * 0.020f).toInt().coerceAtLeast(1)
         this.bypassFadeInPos = 0
@@ -254,12 +323,18 @@ class EqualizerAudioProcessor : AudioProcessor {
                 freeNativeEqualizer(nativeEqualizerHandle)
             }
             val allocChannels = maxOf(channelCount, 2)
-            nativeEqualizerHandle = initNativeEqualizer(allocChannels, Utils.bandsCenter.count(), sampleRate)
-            setEqualizerTypeNative(nativeEqualizerHandle, equalizerType)
-            setPreampNative(nativeEqualizerHandle, preampActive, preampGainDb)
-            setReplayGainNative(nativeEqualizerHandle, replayGainDb)
+            val allocBands = maxOf(Utils.bandsCenter.count(), 32)
+            nativeEqualizerHandle = initNativeEqualizer(allocChannels, allocBands, sampleRate)
+            val tailBytes = drainCapacityNative(nativeEqualizerHandle) * frameSize
+            if (tailBuffer.capacity() < tailBytes) {
+                tailBuffer = ByteBuffer.allocateDirect(tailBytes).order(ByteOrder.nativeOrder())
+            }
+            setEqualizerTypeNative(nativeEqualizerHandle, if (studio.enabled) 0 else equalizerType)
+            setPeakNative(nativeEqualizerHandle,studio.peak,studio.release,studio.protection==2 || mixing,!studio.advanced)
+            applyPreamp()
+            setReplayGainNative(nativeEqualizerHandle, if (mixing) 0f else replayGainDb)
             setEchoParamsNative(nativeEqualizerHandle, echoDelay, echoDecay, isWithFeedBack, sampleRate)
-            setBassBoostNative(nativeEqualizerHandle, bassBoostActive, bassBoostStrength)
+            applyBass()
             setVirtualizerNative(nativeEqualizerHandle, virtualizerActive, virtualizerStrength)
             setReverbNative(nativeEqualizerHandle, reverbActive, reverbRoomSize, reverbDamping, reverbMix)
             setChorusNative(nativeEqualizerHandle, chorusActive, chorusRate, chorusDepth, chorusMix)
@@ -279,11 +354,10 @@ class EqualizerAudioProcessor : AudioProcessor {
         nativeFftMagnitudes = FloatArray(halfFftSize)
 
         restoreBands()
-        return outputAudioFormat
     }
 
     override fun isActive(): Boolean {
-        val active = !bitPerfectMode && outputAudioFormat != AudioProcessor.AudioFormat.NOT_SET
+        val active = !bitPerfectMode && (pendingFormat ?: outputAudioFormat) != AudioProcessor.AudioFormat.NOT_SET
         return active
     }
 
@@ -305,16 +379,6 @@ class EqualizerAudioProcessor : AudioProcessor {
             return
         }
 
-        val needsProcessing = equalizerActive || echoActive || visualizationAudioActive || preampActive ||
-                bassBoostActive || virtualizerActive || reverbActive || chorusActive || flangerActive || polyphonyActive || delayActive
-
-        if (!needsProcessing) {
-            resultBuffer.put(data)
-            resultBuffer.flip()
-            applyBypassFadeIn(resultBuffer, length)
-            return
-        }
-
         val channelCount = inputAudioFormat.channelCount
         val encoding = if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) 1 else 0
         val bytesPerSample = if (encoding == 1) 4 else 2
@@ -322,12 +386,13 @@ class EqualizerAudioProcessor : AudioProcessor {
         val framesCount = sampleCountTotal / channelCount
 
         val visBuffer: FloatArray?
-        val visCount: Int
+        val produced: Int
         lock.lock()
         try {
-            val activeNow = equalizerActive || echoActive || visualizationAudioActive || preampActive || replayGainActive ||
+            loudness?.feed(data, encoding == 1)
+            val activeNow = mixing || studio.protection==2 || studio.enabled || studio.peak != -1f || studio.rate != 0 || studio.mix != 0 || equalizerActive || echoActive || visualizationAudioActive || preampActive || replayGainActive ||
                     bassBoostActive || virtualizerActive || reverbActive || chorusActive || flangerActive || polyphonyActive || delayActive
-            if (!activeNow) {
+            if (!activeNow && (nativeEqualizerHandle == 0L || !hasPendingGainNative(nativeEqualizerHandle))) {
                 resultBuffer.put(data)
                 resultBuffer.flip()
                 applyBypassFadeIn(resultBuffer, length)
@@ -357,7 +422,7 @@ class EqualizerAudioProcessor : AudioProcessor {
             } else {
                 data
             }
-            visCount = if (nativeEqualizerHandle != 0L) {
+            produced = if (nativeEqualizerHandle != 0L) {
                 processPcmDirectNative(
                     nativeEqualizerHandle,
                     directInput,
@@ -365,26 +430,27 @@ class EqualizerAudioProcessor : AudioProcessor {
                     framesCount,
                     channelCount,
                     encoding,
-                    equalizerActive,
+                    studio.enabled || equalizerActive,
                     echoActive,
+                    bypassFadeInPos,
                     visBuffer
                 )
             } else {
                 resultBuffer.put(directInput)
-                0
+                framesCount
             }
-            bypassFadeInPos = (bypassFadeInPos + framesCount).coerceAtMost(bypassFadeInTotal)
+            bypassFadeInPos = (bypassFadeInPos + produced).coerceAtMost(bypassFadeInTotal)
         } finally {
             lock.unlock()
         }
         data.position(data.limit())
 
         resultBuffer.position(0)
-        resultBuffer.limit(length)
+        resultBuffer.limit(produced * inputAudioFormat.bytesPerFrame)
 
         // Process visualization
-        if (visualizationAudioActive && visBuffer != null && visCount > 0) {
-            processVisualization(visBuffer, visCount)
+        if (visualizationAudioActive && visBuffer != null && produced > 0) {
+            processVisualization(visBuffer, minOf(produced, visBuffer.size))
         }
     }
 
@@ -463,20 +529,29 @@ class EqualizerAudioProcessor : AudioProcessor {
     }
 
     override fun getOutput(): ByteBuffer {
+        if (!outputBuffer.hasRemaining() && tailReady) {
+            tailReady = false
+            return tailBuffer
+        }
         val ret = outputBuffer
         outputBuffer = EMPTY_BUFFER
         return ret
     }
 
     override fun isEnded(): Boolean {
-        return inputEnded && !outputBuffer.hasRemaining()
+        return inputEnded && !outputBuffer.hasRemaining() && !tailReady
     }
 
     @Deprecated("Deprecated in AudioProcessor")
     override fun flush() {
         lock.lock()
         try {
-            val isNaturalGaplessTransition = gaplessMode && inputEnded && !trackEffectMode
+            val changed = pendingFormat?.let { it != inputAudioFormat } ?: false
+            if (changed) activateFormat(checkNotNull(pendingFormat))
+            pendingFormat = null
+            resetMeter()
+            val isNaturalGaplessTransition = !changed && gaplessMode && inputEnded && !trackEffectMode
+            tailReady = false
             outputBuffer = EMPTY_BUFFER
             bufferContainer.clear()
             inputEnded = false
@@ -494,12 +569,27 @@ class EqualizerAudioProcessor : AudioProcessor {
         }
     }
 
-    override fun queueEndOfStream() {
+    override fun queueEndOfStream() = lock.withLock {
+        if (inputEnded) return@withLock
         inputEnded = true
+        if (nativeEqualizerHandle != 0L && tailBuffer.capacity() > 0) {
+            tailBuffer.clear()
+            val frames = drainNative(
+                nativeEqualizerHandle, tailBuffer, inputAudioFormat.channelCount,
+                if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) 1 else 0,
+                studio.enabled || equalizerActive, echoActive,
+                gaplessMode && !trackEffectMode && (pendingFormat == null || pendingFormat == inputAudioFormat)
+            )
+            tailBuffer.limit(frames * inputAudioFormat.bytesPerFrame)
+            tailReady = frames > 0
+        }
     }
 
     @Suppress("DEPRECATION")
-    override fun reset() {
+    override fun reset() = lock.withLock {
+        pendingFormat = null
+        tailBuffer = EMPTY_BUFFER
+        directInputBuffer = EMPTY_BUFFER
         flush()
         inputAudioFormat = AudioProcessor.AudioFormat.NOT_SET
         outputAudioFormat = AudioProcessor.AudioFormat.NOT_SET
@@ -515,6 +605,8 @@ class EqualizerAudioProcessor : AudioProcessor {
     }
 
     fun isSetActive(): Boolean = equalizerActive
+
+    fun isReplayGainActive(): Boolean = replayGainActive
 
     fun setEqualizerActive(active: Boolean) {
         if (equalizerActive != active) {
@@ -549,7 +641,7 @@ class EqualizerAudioProcessor : AudioProcessor {
         try {
             equalizerType = type
             if (nativeEqualizerHandle != 0L) {
-                setEqualizerTypeNative(nativeEqualizerHandle, type)
+                setEqualizerTypeNative(nativeEqualizerHandle, if (studio.enabled) 0 else type)
             }
         } finally {
             lock.unlock()
@@ -640,26 +732,56 @@ class EqualizerAudioProcessor : AudioProcessor {
     }
 
     private fun restoreBands() {
-        for (i in gainDBArray.indices) {
-            configureBandFilter(i, gainDBArray[i])
+        val totalBands = maxOf(gainDBArray.size, 32)
+        if (studio.enabled) {
+            val sr = outputAudioFormat.sampleRate.toFloat()
+            if (sr <= 0f || nativeEqualizerHandle == 0L) return
+            val leftTarget = if (studio.channelLinked || outputAudioFormat.channelCount > 2) -1 else 0
+            for (i in 0 until totalBands) {
+                val band = studio.bands.getOrNull(i)?.takeIf { it.on }
+                configureBandNative(
+                    nativeEqualizerHandle, leftTarget, i,
+                    band?.type ?: FILTER_TYPE_PEAK, band?.hz ?: 1000f, sr, band?.q ?: 1f, band?.gain ?: 0f
+                )
+            }
+            if (!studio.channelLinked) {
+                val rList = studio.rightBands.ifEmpty { studio.bands }
+                for (i in 0 until totalBands) {
+                    val band = rList.getOrNull(i)?.takeIf { it.on }
+                    configureBandNative(
+                        nativeEqualizerHandle, 1, i,
+                        band?.type ?: FILTER_TYPE_PEAK, band?.hz ?: 1000f, sr, band?.q ?: 1f, band?.gain ?: 0f
+                    )
+                }
+            }
+        } else {
+            for (i in gainDBArray.indices) {
+                configureBandFilter(i, gainDBArray[i])
+            }
+            if (outputAudioFormat.sampleRate > 0 && nativeEqualizerHandle != 0L) {
+                val sr = outputAudioFormat.sampleRate.toFloat()
+                for (i in gainDBArray.size until totalBands) {
+                    configureBandNative(nativeEqualizerHandle, -1, i, FILTER_TYPE_PEAK, 0f, sr, 1f, 0f)
+                }
+            }
         }
     }
 
     private fun configureBandFilter(index: Int, value: Int) {
+        // Cache graphic EQ edits, but never broadcast them over split PEQ.
+        if (studio.enabled) return
         if (outputAudioFormat.sampleRate > 0 && nativeEqualizerHandle != 0L) {
-            val freq = Utils.bandsCenter[index]
-            val rate = outputAudioFormat.sampleRate.toFloat()
-            configureBandNative(
-                nativeEqualizerHandle,
-                -1,
-                index,
-                FILTER_TYPE_PEAK,
-                freq,
-                rate,
-                Q,
-                value.toFloat()
-            )
+            configureBandNative(nativeEqualizerHandle, -1, index, FILTER_TYPE_PEAK,
+                Utils.bandsCenter[index], outputAudioFormat.sampleRate.toFloat(), Q,
+                if (studio.advanced) value.toFloat() else value.coerceIn(-6,6).toFloat())
         }
+    }
+
+    private fun applyBass() {
+        // Keep the original slope through 50%, then taper to a +9 dB shelf.
+        val level = bassBoostStrength.coerceIn(0f, 1f)
+        val strength = if (studio.advanced || level <= .5f) level else .5f + .2f * (level - .5f)
+        setBassBoostNative(nativeEqualizerHandle, bassBoostActive, strength)
     }
 
     fun setBassBoost(enabled: Boolean, strength: Float) {
@@ -668,7 +790,7 @@ class EqualizerAudioProcessor : AudioProcessor {
             bassBoostActive = enabled
             bassBoostStrength = strength
             if (nativeEqualizerHandle != 0L) {
-                setBassBoostNative(nativeEqualizerHandle, enabled, strength)
+                applyBass()
             }
         } finally {
             lock.unlock()
@@ -774,7 +896,7 @@ class EqualizerAudioProcessor : AudioProcessor {
             preampActive = enabled
             preampGainDb = gainDb.coerceIn(-15.0f, 15.0f)
             if (nativeEqualizerHandle != 0L) {
-                setPreampNative(nativeEqualizerHandle, preampActive, preampGainDb)
+                applyPreamp()
             }
         } finally {
             lock.unlock()
@@ -784,10 +906,11 @@ class EqualizerAudioProcessor : AudioProcessor {
     fun setReplayGain(gainDb: Float) {
         lock.lock()
         try {
-            replayGainDb = gainDb.coerceIn(-24.0f, 15.0f)
+            replayGainDb = if (gainDb.isFinite()) gainDb.coerceIn(-24.0f, 15.0f) else 0f
+            this.gainDb = replayGainDb
             replayGainActive = kotlin.math.abs(replayGainDb) > 0.01f
             if (nativeEqualizerHandle != 0L) {
-                setReplayGainNative(nativeEqualizerHandle, replayGainDb)
+                setReplayGainNative(nativeEqualizerHandle, if (mixing) 0f else replayGainDb)
             }
         } finally {
             lock.unlock()

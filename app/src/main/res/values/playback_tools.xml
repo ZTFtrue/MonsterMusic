@@ -1,0 +1,35 @@
+<resources>
+    <string name="playback_tools_saved_queues">Saved queues</string>
+    <string name="playback_tools_listening_stats">Listening stats</string>
+    <string name="playback_tools_new_queue">Save current queue</string>
+    <string name="playback_tools_queue_name">Queue name</string>
+    <string name="playback_tools_queue_empty_tip">Add songs to the current queue, then save it here to switch back later.</string>
+    <string name="playback_tools_queue_resume_info">%1$d songs · Track %2$d · %3$s</string>
+    <string name="playback_tools_queue_open">Switch</string>
+    <string name="playback_tools_queue_update">Update</string>
+    <string name="playback_tools_queue_rename">Rename</string>
+    <string name="playback_tools_queue_delete">Delete</string>
+    <string name="playback_tools_queue_delete_confirm">Delete “%1$s”? Your music files and current playback will stay intact.</string>
+    <string name="playback_tools_queue_update_confirm">Replace “%1$s” with the current queue and playback position?</string>
+    <string name="playback_tools_queue_duplicate">That name is already in use.</string>
+    <string name="playback_tools_queue_unavailable">None of the saved songs are in your library. The current queue is unchanged.</string>
+    <string name="playback_tools_queue_skipped">Skipped %1$d unavailable songs.</string>
+    <string name="playback_tools_queue_failed">Could not complete the queue operation. Check playback and try again.</string>
+    <string name="playback_tools_queue_saved">Queue saved</string>
+    <string name="playback_tools_queue_details">Progress and edits save automatically. If tracks are missing, only progress saves. Update replaces the list.</string>
+    <string name="playback_tools_stats_week">7 days</string>
+    <string name="playback_tools_stats_month">30 days</string>
+    <string name="playback_tools_stats_all">All time</string>
+    <string name="playback_tools_stats_tracks">Songs</string>
+    <string name="playback_tools_stats_artists">Artists</string>
+    <string name="playback_tools_stats_recent">Recent</string>
+    <string name="playback_tools_stats_summary">%1$d plays · %2$d songs</string>
+    <string name="playback_tools_stats_plays">%1$d plays</string>
+    <string name="playback_tools_stats_empty">No listening recorded for this period.</string>
+    <string name="playback_tools_stats_note">Listening time excludes pauses and buffering. A play counts after 30 seconds or half a song, whichever comes first. Stored only on this device.</string>
+    <string name="playback_tools_stats_duration">%1$dh %2$dm %3$ds</string>
+    <string name="playback_tools_dismiss_tools">Close</string>
+    <string name="history_record">Record listening history</string>
+    <string name="history_clear">Clear history</string>
+    <string name="history_confirm">Permanently erase all listening statistics?</string>
+</resources>

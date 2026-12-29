@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <android/log.h>
@@ -82,12 +83,24 @@ Java_com_ztftrue_music_effects_EqualizerAudioProcessor_setEchoParamsNative(
     biquad_equalizer_set_echo_params(eq, delay_time, decay, feedback ? 1 : 0, sample_rate);
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_ztftrue_music_effects_EqualizerAudioProcessor_hasPendingGainNative(
+        JNIEnv *env, jobject thiz, jlong handle) {
+    (void)env;
+    (void)thiz;
+    const BiquadEqualizer *eq = (const BiquadEqualizer *)(intptr_t)handle;
+    return eq && (eq->lookahead_fill || eq->transitions_pending || eq->limiter_envelope > 1.0 ||
+        fabsf(eq->preamp_current_gain - 1.0f) > 1e-5f ||
+        fabsf(eq->replay_gain_current - 1.0f) > 1e-5f ||
+        fabsf(eq->eq_headroom_current - 1.0f) > 1e-4f);
+}
+
 JNIEXPORT jint JNICALL
 Java_com_ztftrue_music_effects_EqualizerAudioProcessor_processPcmDirectNative(
         JNIEnv *env, jobject thiz, jlong handle,
         jobject input_buffer, jobject output_buffer,
         jint frames_count, jint channel_count, jint encoding,
-        jboolean eq_active, jboolean echo_active,
+        jboolean eq_active, jboolean echo_active, jint fade_position,
         jfloatArray vis_array) {
     (void)thiz;
     if (handle == 0 || !input_buffer || !output_buffer || frames_count <= 0) {
@@ -111,7 +124,9 @@ Java_com_ztftrue_music_effects_EqualizerAudioProcessor_processPcmDirectNative(
         vis_ptr = (*env)->GetPrimitiveArrayCritical(env, vis_array, NULL);
     }
 
-    biquad_equalizer_process_pcm(
+    // Bypassed buffers advance the same startup ramp as processed buffers.
+    eq->fade_in_pos = fade_position;
+    int produced = biquad_equalizer_process_pcm(
         eq,
         in_ptr,
         out_ptr,
@@ -129,7 +144,29 @@ Java_com_ztftrue_music_effects_EqualizerAudioProcessor_processPcmDirectNative(
         (*env)->ReleasePrimitiveArrayCritical(env, vis_array, vis_ptr, 0);
     }
 
-    return actual_vis;
+    return produced;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_ztftrue_music_effects_EqualizerAudioProcessor_drainCapacityNative(
+        JNIEnv *env, jobject thiz, jlong handle) {
+    (void)env;
+    (void)thiz;
+    BiquadEqualizer *eq = (BiquadEqualizer *)(intptr_t)handle;
+    return eq ? eq->fft_size + eq->lookahead : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_ztftrue_music_effects_EqualizerAudioProcessor_drainNative(
+        JNIEnv *env, jobject thiz, jlong handle, jobject output, jint channels,
+        jint encoding, jboolean active, jboolean echo, jboolean gapless) {
+    (void)thiz;
+    BiquadEqualizer *eq = (BiquadEqualizer *)(intptr_t)handle;
+    if (!eq || !output || channels <= 0 ||
+        (*env)->GetDirectBufferCapacity(env,output) < (jlong)(eq->fft_size+eq->lookahead)*channels*(encoding ? 4 : 2))
+        return 0;
+    return biquad_equalizer_drain_stream(eq,(*env)->GetDirectBufferAddress(env,output),
+                                  channels,encoding,active,echo,gapless);
 }
 
 JNIEXPORT void JNICALL
@@ -342,4 +379,39 @@ Java_com_ztftrue_music_effects_EqualizerAudioProcessor_setPreampNative(
     if (handle == 0) return;
     BiquadEqualizer* eq = (BiquadEqualizer*)(intptr_t)handle;
     biquad_equalizer_set_preamp_params(eq, enabled ? 1 : 0, gain_db);
+}
+
+JNIEXPORT void JNICALL
+Java_com_ztftrue_music_effects_EqualizerAudioProcessor_setPeakNative(
+        JNIEnv *env, jobject self, jlong handle, jfloat db, jfloat release, jboolean force, jboolean safe) {
+    BiquadEqualizer *eq = (BiquadEqualizer*)(intptr_t)handle;
+    if (!eq) return;
+    if (eq->safe_effects != safe || eq->force_limit != force) eq->response_dirty = 1;
+    eq->safe_effects = safe;
+    eq->force_limit = force;
+    // Keep the existing reconstruction margin and default ceiling.
+    eq->ceiling = .85 * pow(10., (fmin(-1.,fmax(-12.,db))+1.)/20.);
+    eq->release_scale = 120. / fmin(600.,fmax(60.,release));
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_com_ztftrue_music_effects_Studio_response(JNIEnv *env, jobject self, jfloatArray params, jint rate) {
+    jsize count = (*env)->GetArrayLength(env,params);
+    if (count > 40 || count % 4 || rate < 1) return NULL;
+    float args[40], curve[201] = {0};
+    (*env)->GetFloatArrayRegion(env,params,0,count,args);
+    for (int b=0;b<count;b+=4) {
+        BiquadFilter f={0};
+        biquad_configure(&f,(int)args[b],args[b+1],rate,args[b+2],args[b+3]);
+        for (int i=0;i<=200;i++) {
+            double w=2*M_PI*20*pow(1000.,i/200.)/rate;
+            double c=cos(w),s=sin(w),c2=cos(2*w),s2=sin(2*w);
+            double num=hypot(f.b0+f.b1*c+f.b2*c2,f.b1*s+f.b2*s2);
+            double den=hypot(1+f.a1*c+f.a2*c2,f.a1*s+f.a2*s2);
+            curve[i]+=20*log10(fmax(1e-6,num)/fmax(1e-6,den));
+        }
+    }
+    jfloatArray out=(*env)->NewFloatArray(env,201);
+    if(out) (*env)->SetFloatArrayRegion(env,out,0,201,curve);
+    return out;
 }

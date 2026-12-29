@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Snooze
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -192,6 +193,21 @@ fun TopBar(
         },
         title = {},
         actions = {
+            IconButton(
+                modifier = Modifier
+                    .semantics {
+                        contentDescription = "Studio EQ"
+                    },
+                onClick = {
+                    navController.add(Router.StudioEqPage)
+                }) {
+                Icon(
+                    imageVector = Icons.Outlined.Tune,
+                    contentDescription = "Studio EQ",
+                    modifier = Modifier.size(28.dp),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
             IconButton(
                 modifier = Modifier
                     .semantics {

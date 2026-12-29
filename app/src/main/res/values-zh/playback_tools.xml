@@ -1,0 +1,35 @@
+<resources>
+    <string name="playback_tools_saved_queues">已存队列</string>
+    <string name="playback_tools_listening_stats">收听统计</string>
+    <string name="playback_tools_new_queue">保存当前队列</string>
+    <string name="playback_tools_queue_name">队列名称</string>
+    <string name="playback_tools_queue_empty_tip">将歌曲加入播放队列后，可以在这里保存并随时切换。</string>
+    <string name="playback_tools_queue_resume_info">共 %1$d 首 · 第 %2$d 首 · %3$s</string>
+    <string name="playback_tools_queue_open">切换</string>
+    <string name="playback_tools_queue_update">更新</string>
+    <string name="playback_tools_queue_rename">重命名</string>
+    <string name="playback_tools_queue_delete">删除</string>
+    <string name="playback_tools_queue_delete_confirm">删除“%1$s”？不会删除音乐文件或中断当前播放。</string>
+    <string name="playback_tools_queue_update_confirm">用当前队列和播放进度覆盖“%1$s”？</string>
+    <string name="playback_tools_queue_duplicate">队列名称已存在</string>
+    <string name="playback_tools_queue_unavailable">已存歌曲均不在曲库中，当前队列未更改。</string>
+    <string name="playback_tools_queue_skipped">已跳过 %1$d 首不可用歌曲</string>
+    <string name="playback_tools_queue_failed">队列操作失败，请检查播放状态后重试。</string>
+    <string name="playback_tools_queue_saved">队列已保存</string>
+    <string name="playback_tools_queue_details">自动保存进度和曲序。若有缺失曲目，仅自动保存进度，点“更新”可用当前曲目覆盖。</string>
+    <string name="playback_tools_stats_week">近 7 天</string>
+    <string name="playback_tools_stats_month">近 30 天</string>
+    <string name="playback_tools_stats_all">全部</string>
+    <string name="playback_tools_stats_tracks">歌曲</string>
+    <string name="playback_tools_stats_artists">歌手</string>
+    <string name="playback_tools_stats_recent">最近播放</string>
+    <string name="playback_tools_stats_summary">播放 %1$d 次 · %2$d 首歌</string>
+    <string name="playback_tools_stats_plays">%1$d 次</string>
+    <string name="playback_tools_stats_empty">这段时间还没有收听记录</string>
+    <string name="playback_tools_stats_note">收听时长不含暂停和缓冲。听满 30 秒或半首歌，先达到即计一次。记录仅保存在本机。</string>
+    <string name="playback_tools_stats_duration">%1$d 小时 %2$d 分 %3$d 秒</string>
+    <string name="playback_tools_dismiss_tools">关闭</string>
+    <string name="history_record">记录收听统计</string>
+    <string name="history_clear">清空统计</string>
+    <string name="history_confirm">永久删除所有收听统计？</string>
+</resources>

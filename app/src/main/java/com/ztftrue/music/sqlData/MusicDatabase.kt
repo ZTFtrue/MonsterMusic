@@ -29,10 +29,12 @@ const val MUSIC_DATABASE_NAME = "default_data.db"
 
 @Database(
     entities = [Auxr::class, CurrentList::class, MainTab::class, PlayConfig::class, MusicItem::class,
-        DictionaryApp::class, StorageFolder::class, SortFiledData::class],
-    version = 11,
+        DictionaryApp::class, StorageFolder::class, SortFiledData::class,
+        SavedQueue::class, QueueEntry::class, Listen::class, RestorePart::class],
+    version = 13,
     exportSchema = true,
     autoMigrations = [
+        AutoMigration(from = 12, to = 13),
 //        AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
@@ -42,10 +44,12 @@ const val MUSIC_DATABASE_NAME = "default_data.db"
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
-        AutoMigration(from = 10, to = 11)
+        AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12)
     ]
 )
 abstract class MusicDatabase : RoomDatabase() {
+    abstract fun playback(): PlaybackDao
     abstract fun AuxDao(): AuxDao
     abstract fun CurrentListDao(): CurrentListDao
     abstract fun PlayConfigDao(): PlayConfigDao
