@@ -8,12 +8,14 @@ import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
@@ -264,7 +266,11 @@ fun MusicPitchTheme(
     MaterialTheme(
         colorScheme = colorScheme.value,
         typography = Typography,
-        content = content,
+        content = {
+            CompositionLocalProvider(LocalContentColor provides colorScheme.value.onBackground) {
+                content()
+            }
+        }
     )
 }
 
