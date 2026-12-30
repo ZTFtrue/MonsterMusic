@@ -24,6 +24,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -77,8 +78,11 @@ import kotlinx.coroutines.withContext
 class PlayService : MediaLibraryService() {
 
     @Volatile private var currentOutput: android.media.AudioTrack? = null
+    private var outputGeneration = 0L
     private val routeListener = android.media.AudioRouting.OnRoutingChangedListener { output ->
-        if (output === currentOutput) output.routedDevice?.let { device ->
+        if (output !== currentOutput) return@OnRoutingChangedListener
+        outputGeneration++
+        output.routedDevice?.let { device ->
             Studio.route(this, actual = device)
             usbDacManager.onActualRoute(device)
         }
@@ -97,6 +101,7 @@ class PlayService : MediaLibraryService() {
     val isInitialized = CompletableDeferred<Unit>()
     private var errorCount = 0
     private val decoderRetry = DecoderRetry()
+    private val stallRetry = StallRetry()
     private val history by lazy { getSharedPreferences("listening_privacy", MODE_PRIVATE) }
 
     // --- 协程作用域 (核心补充) ---
@@ -128,6 +133,70 @@ class PlayService : MediaLibraryService() {
     private val listening = ListeningClock()
     private var hasListeningSession = false
     private var progressJob: Job? = null
+    private var resumeCheck: Job? = null
+    private var pausedReady = false
+
+    private fun checkResumedPlayback() {
+        resumeCheck?.cancel()
+        if (!exoPlayer.isPlaying || !exoPlayer.isCurrentMediaItemSeekable ||
+            exoPlayer.isCurrentMediaItemLive || exoPlayer.isPlayingAd) return
+        val item = exoPlayer.currentMediaItem ?: return
+        val index = exoPlayer.currentMediaItemIndex
+        val clock = ResumeClock(exoPlayer.currentPosition)
+        val outputClock = OutputClock()
+        fun outputPosition(position: Long): Long? {
+            val track = currentOutput
+            if (track == null || track.state != android.media.AudioTrack.STATE_INITIALIZED ||
+                exoPlayer.skipSilenceEnabled) return outputClock.sample(null, 0, 0, position)
+            return try {
+                // Hardware playback speed changes frames per second of wall time.
+                // Each source frame still represents 1/sampleRate seconds of music.
+                val speed = exoPlayer.playbackParameters.speed
+                if (!OutputClock.matchesSpeed(speed, track.playbackParams.speed)) {
+                    return outputClock.sample(null, 0, 0, position)
+                }
+                val frame = track.playbackHeadPosition.toLong() and 0xffffffffL
+                outputClock.sample(track, frame, track.sampleRate, position, outputGeneration)
+            } catch (_: IllegalStateException) {
+                outputClock.sample(null, 0, 0, position)
+            }
+        }
+        val initial = exoPlayer.currentPosition
+        outputPosition(initial)
+        resumeCheck = serviceScope.launch {
+            // Media3 can cache the paused position for nearly a second. Align
+            // the frame anchor with its first fresh update, not a periodic poll.
+            for (attempt in 1..15) {
+                delay(80)
+                if (!exoPlayer.isPlaying) return@launch
+                val fresh = exoPlayer.currentPosition
+                if (fresh > initial) {
+                    outputClock.refreshIfMoving()
+                    outputPosition(fresh)
+                    break
+                }
+            }
+            repeat(46) { tick ->
+                delay(1000)
+                if (!exoPlayer.isPlaying || !exoPlayer.playWhenReady || exoPlayer.isPlayingAd ||
+                    exoPlayer.currentMediaItemIndex != index || exoPlayer.currentMediaItem != item ||
+                    !exoPlayer.isCurrentMediaItemSeekable || exoPlayer.isCurrentMediaItemLive ||
+                    exoPlayer.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) return@launch
+                val position = exoPlayer.currentPosition
+                val stoppedAt = outputPosition(position)
+                if (stoppedAt != null || (tick % 2 == 1 && clock.frozen(position))) {
+                    val resumeAt = stoppedAt ?: position
+                    if (stallRetry.allow(resumeAt)) {
+                        Log.w("PlayService", "Frozen after resume at ${position}ms, reopening item $index at ${resumeAt}ms")
+                        exoPlayer.stop()
+                        exoPlayer.seekTo(index, resumeAt)
+                        exoPlayer.prepare()
+                    }
+                    return@launch
+                }
+            }
+        }
+    }
     private var savedOrdinals: List<Int>? = null
     private var restoredIndex: Int? = null
     private var restoredPosition: Long? = null
@@ -554,6 +623,7 @@ class PlayService : MediaLibraryService() {
         val trackSelector = DefaultTrackSelector(this, AdaptiveTrackSelection.Factory())
 
         exoPlayer = ExoPlayer.Builder(this, renderersFactory)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
             .setMediaSourceFactory(mediaSourceFactory)
             .setTrackSelector(trackSelector)
             .build()
@@ -580,6 +650,13 @@ class PlayService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) {
+                resumeCheck?.cancel()
+                pausedReady = exoPlayer.playbackState == Player.STATE_READY
+            } else if (pausedReady) {
+                pausedReady = false
+                checkResumedPlayback()
+            }
             logPlayback(isPlaying)
             checkpointQueue()
             progressJob?.cancel()
@@ -596,6 +673,9 @@ class PlayService : MediaLibraryService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             decoderRetry.reset()
+            resumeCheck?.cancel()
+            pausedReady = false
+            stallRetry.reset()
             // A playlist update can arrive before the queue mirror catches up.
             val nextTrack = mediaItem?.let { item ->
                 musicQueue.getOrNull(exoPlayer.currentMediaItemIndex)
@@ -645,6 +725,7 @@ class PlayService : MediaLibraryService() {
             oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int
         ) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                resumeCheck?.cancel()
                 checkpointQueue()
             }
         }
@@ -662,6 +743,25 @@ class PlayService : MediaLibraryService() {
 
         override fun onPlayerError(error: PlaybackException) {
             Log.e("PlayService", "Player Error: ${error.errorCodeName} (${error.errorCode})", error)
+            // Media3 stops the player before reporting a stalled playback clock.
+            // Reopen the same item without overriding pause or audio focus.
+            if (error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT &&
+                (error.cause as? StuckPlayerException)?.stuckType ==
+                    StuckPlayerException.STUCK_PLAYING_NO_PROGRESS) {
+                val index = exoPlayer.currentMediaItemIndex
+                val position = exoPlayer.currentPosition.coerceAtLeast(0L)
+                if (exoPlayer.currentMediaItem != null && exoPlayer.playWhenReady &&
+                    exoPlayer.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+                    !exoPlayer.isPlayingAd && stallRetry.allow(position)) {
+                    Log.w("PlayService", "Reopening stalled item $index at ${position}ms")
+                    if (exoPlayer.isCurrentMediaItemSeekable) exoPlayer.seekTo(index, position)
+                    exoPlayer.prepare()
+                } else {
+                    Log.w("PlayService", "Stalled at ${position}ms, keeping current item")
+                    exoPlayer.pause()
+                }
+                return
+            }
             val format = (error as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat
             val mime = format?.sampleMimeType
             if (error.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED &&

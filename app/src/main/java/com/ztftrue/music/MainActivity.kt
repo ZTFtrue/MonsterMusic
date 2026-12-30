@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
     private var lyricsPath = ""
     val bundle = Bundle()
 
-    private lateinit var browserFuture: ListenableFuture<MediaBrowser>
+    private var browserFuture: ListenableFuture<MediaBrowser>? = null
 
 
     @JvmField
@@ -846,50 +846,56 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onDisconnected(controller: MediaController) {
-            Log.w("MainActivity", "MediaBrowser disconnected from service")
-            musicViewModel.browser = null
+            if (musicViewModel.browser === controller) {
+                Log.w("MainActivity", "Active MediaBrowser disconnected from service")
+                musicViewModel.browser = null
+                browserFuture = null
+            }
             super.onDisconnected(controller)
         }
     }
 
     private fun initializeAndConnect() {
-        if (musicViewModel.browser != null || (::browserFuture.isInitialized && !browserFuture.isDone)) {
-            return
-        }
+        if (musicViewModel.browser != null || browserFuture != null) return
         val sessionToken = SessionToken(this, ComponentName(this, PlayService::class.java))
-        browserFuture = MediaBrowser.Builder(this, sessionToken).setListener(browserListener)
+        val executor = ContextCompat.getMainExecutor(this)
+        val connection = MediaBrowser.Builder(this, sessionToken).setListener(browserListener)
             .setApplicationLooper(Looper.getMainLooper())
             .buildAsync()
-        browserFuture.addListener({
+        browserFuture = connection
+
+        fun failed(error: Exception) {
+            if (browserFuture !== connection) return
+            browserFuture = null
+            MediaBrowser.releaseFuture(connection)
+            Log.e("MainActivity", "MediaBrowser connection failed", error)
+            onBrowserConnectionFailed()
+        }
+
+        connection.addListener(connected@{
+            if (browserFuture !== connection) return@connected
             try {
-                val connectedBrowser = browserFuture.get()
-                if (connectedBrowser != null) {
-                    val rootResult: ListenableFuture<LibraryResult<MediaItem>> =
-                        connectedBrowser.getLibraryRoot(null)
-                    val result: LibraryResult<MediaItem>? = rootResult.get()
-                    if (result == null || result.resultCode != LibraryResult.RESULT_SUCCESS) {
-                        Log.e(
-                            "MyMusicActivity",
-                            "Error getting MediaBrowser root${result?.resultCode}"
-                        )
-                        return@addListener
+                val browser = connection.get()
+                val root = browser.getLibraryRoot(null)
+                root.addListener(loaded@{
+                    // onStop or another connection may have superseded this request.
+                    if (browserFuture !== connection) return@loaded
+                    try {
+                        val result = root.get()
+                        check(browser.isConnected && result.resultCode == LibraryResult.RESULT_SUCCESS) {
+                            "MediaBrowser root unavailable (${result.resultCode})"
+                        }
+                    } catch (e: Exception) {
+                        failed(e)
+                        return@loaded
                     }
-//                    Log.e(
-//                        "MyMusicActivity",
-//                        "${RESULT_ERROR_PERMISSION_DENIED},${RESULT_ERROR_IO},${SessionResult.RESULT_ERROR_NOT_SUPPORTED},${SessionResult.RESULT_ERROR_SESSION_DISCONNECTED},                            ${SessionResult.RESULT_ERROR_SESSION_AUTHENTICATION_EXPIRED},                            ${SessionResult.RESULT_ERROR_SESSION_PREMIUM_ACCOUNT_REQUIRED},                            ${SessionResult.RESULT_ERROR_SESSION_CONCURRENT_STREAM_LIMIT},${SessionResult.RESULT_ERROR_SESSION_PARENTAL_CONTROL_RESTRICTED},${SessionResult.RESULT_ERROR_SESSION_NOT_AVAILABLE_IN_REGION},${SessionResult.RESULT_ERROR_SESSION_SKIP_LIMIT_REACHED},${SessionResult.RESULT_ERROR_SESSION_SETUP_REQUIRED},"
-//                    )
-                    rootResult.addListener({
-                        musicViewModel.browser = connectedBrowser
-                        onBrowserConnected(connectedBrowser)
-                    }, ContextCompat.getMainExecutor(this))
-                } else {
-                    onBrowserConnectionFailed()
-                }
+                    musicViewModel.browser = browser
+                    onBrowserConnected(browser)
+                }, executor)
             } catch (e: Exception) {
-                Log.e("MyMusicActivity", "Error getting MediaBrowser", e)
-                onBrowserConnectionFailed()
+                failed(e)
             }
-        }, ContextCompat.getMainExecutor(this)) // 确保监听器在主线程执行
+        }, executor)
     }
 
     public override fun onResume() {
@@ -922,18 +928,19 @@ class MainActivity : ComponentActivity() {
     public override fun onStop() {
         super.onStop()
         musicViewModel.setVisualizationActive(false)
-        if (::browserFuture.isInitialized) {
+        browserFuture?.let { connection ->
+            browserFuture = null
             try {
                 musicViewModel.browser?.removeListener(playerListener)
             } catch (e: Exception) {
                 Log.w("MainActivity", "Error removing playerListener: ${e.message}")
             }
             try {
-                MediaBrowser.releaseFuture(browserFuture)
+                musicViewModel.browser = null
+                MediaBrowser.releaseFuture(connection)
             } catch (e: Exception) {
                 Log.w("MainActivity", "Error releasing MediaBrowser future: ${e.message}")
             }
-            musicViewModel.browser = null
         }
     }
 
