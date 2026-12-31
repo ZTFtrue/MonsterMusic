@@ -1,0 +1,3 @@
+• Improved playback recovery after interruptions and reduced background wake time.
+• Smoothed seeking and track changes, and improved local playback startup.
+• Improved Studio EQ, Delay and multi-effect audio processing.

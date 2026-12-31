@@ -32,8 +32,16 @@ internal class OutputTransition {
             // Deep-buffer routes may need several 40 ms mixer periods. Only
             // wait on a stop, never in the PCM processing loop.
             val start = SystemClock.elapsedRealtime()
+            val head = track.playbackHeadPosition
             SystemClock.sleep(FADE_MS)
             while (curve.volume > .001f) {
+                // A suspended route cannot advance a shaper. Do not keep the
+                // playback thread blocked or resume with a stale gain envelope.
+                if (SystemClock.elapsedRealtime() - start >= 80L &&
+                    track.playbackHeadPosition == head) {
+                    clear()
+                    return
+                }
                 val remaining = MAX_WAIT_MS - (SystemClock.elapsedRealtime() - start)
                 if (remaining <= 0 || track.playState != AudioTrack.PLAYSTATE_PLAYING) break
                 SystemClock.sleep(minOf(remaining, 8L))

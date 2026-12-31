@@ -13,6 +13,41 @@ import kotlin.math.*
 
 @UnstableApi
 class PcmSinkTest {
+    @Test fun pauseKeepsPartialWriteAndSeekDropsItsTimestamp() {
+        val stamps = mutableListOf<Long>()
+        val target = Proxy.newProxyInstance(
+            AudioSink::class.java.classLoader, arrayOf(AudioSink::class.java)
+        ) { _, method, args ->
+            when (method.name) {
+                "handleBuffer" -> {
+                    stamps.add(args[1] as Long)
+                    val pcm = args[0] as ByteBuffer
+                    pcm.position(minOf(pcm.limit(), pcm.position() + 256))
+                    !pcm.hasRemaining()
+                }
+                "supportsFormat" -> true
+                else -> null
+            }
+        } as AudioSink
+        val sink = PcmSink(target, EqualizerAudioProcessor(), allowFade = { false })
+        val config = AudioSink.AudioSinkConfig.Builder(Format.Builder()
+            .setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_FLOAT)
+            .setSampleRate(48000).setChannelCount(2).build()).build()
+        fun block() = ByteBuffer.allocateDirect(16384).order(ByteOrder.nativeOrder())
+        sink.configure(config)
+        val first = block()
+        check(!sink.handleBuffer(first, 7_000_000L, 1))
+        sink.pause()
+        sink.play()
+        check(!sink.handleBuffer(first, 7_000_000L, 1))
+        check(stamps == listOf(7_000_000L, 7_000_000L))
+        sink.flush()
+        val next = block()
+        check(!sink.handleBuffer(next, 500_000L, 1))
+        check(stamps.last() == 500_000L)
+        sink.reset()
+    }
+
     @Test fun seekThenConfigureRetainsFadeIn() {
         val output = ArrayList<Float>()
         val target = Proxy.newProxyInstance(

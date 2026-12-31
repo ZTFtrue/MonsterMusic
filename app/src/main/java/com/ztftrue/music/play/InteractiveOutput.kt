@@ -5,8 +5,6 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
 
@@ -14,24 +12,6 @@ import androidx.media3.exoplayer.audio.AudioSink
 @UnstableApi
 internal class InteractiveOutput(private val manager: AudioManager) {
     private var conservative = false
-
-    private var pending: AudioTrack? = null
-    private var originalFrames = 0
-    private val handler by lazy { Looper.myLooper()?.let { Handler(it) } }
-    private val restore = Runnable {
-        val track = pending ?: return@Runnable
-        pending = null
-        try {
-            if (track.state == AudioTrack.STATE_INITIALIZED) track.setBufferSizeInFrames(originalFrames)
-        } catch (_: IllegalStateException) {
-            // The output may already be released after a route change.
-        }
-    }
-
-    private fun cancelRestore() {
-        if (pending != null) handler?.removeCallbacks(restore)
-        pending = null
-    }
 
     fun checkUnderruns(track: AudioTrack?) {
         if (track == null || conservative) return
@@ -42,8 +22,7 @@ internal class InteractiveOutput(private val manager: AudioManager) {
         }
     }
 
-    private fun eligible(config: AudioSink.AudioTrackConfig, direct: Boolean): Boolean {
-        if (conservative || !interactivePcm(config, direct)) return false
+    private fun localRoute(): Boolean {
         return try {
             manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).none { requiresStandardOutput(it.type) }
         } catch (_: RuntimeException) {
@@ -51,37 +30,41 @@ internal class InteractiveOutput(private val manager: AudioManager) {
         }
     }
 
+    fun bufferScale(rate: Int, encoding: Int, frameBytes: Int, direct: Boolean): Double {
+        if (Build.VERSION.SDK_INT < 31 || conservative || direct ||
+            !localStereoFormat(rate, encoding, frameBytes) || !localRoute()) return 1.0
+        // Media3's default PCM target is 500 ms. Allow 1.2 s for batched
+        // writes while keeping the start threshold independent of capacity.
+        return 2.4
+    }
+
     fun configure(track: AudioTrack, config: AudioSink.AudioTrackConfig, direct: Boolean) {
-        cancelRestore()
-        if (!eligible(config, direct)) return
-        // Retain the allocated capacity so the system can grow the effective
-        // queue on a route change. Avoid decoding several discarded seconds.
-        val rate = track.sampleRate
+        if (Build.VERSION.SDK_INT < 31 || conservative || !interactivePcm(config, direct) || !localRoute()) return
+        // Leave queue depth to Media3 and the device. Only tune the initial
+        // start threshold on local stereo routes, never during playback.
         try {
-            // Limit speculative DSP work during a burst of seeks. Once playback
-            // settles, restore the route's own queue depth on the playback thread.
-            originalFrames = track.bufferSizeInFrames
-            val frames = track.setBufferSizeInFrames(minOf(rate, originalFrames))
-            if (frames in 1 until originalFrames) {
-                pending = track
-                if (handler?.postDelayed(restore, 3500L) != true) restore.run()
-            }
-            if (frames <= 0) conservative = true
-            else if (Build.VERSION.SDK_INT >= 31) {
-                track.setStartThresholdInFrames(minOf(frames, rate / 5))
-            }
+            val threshold = localStartFrames(track.startThresholdInFrames, track.sampleRate)
+            if (threshold > 0) track.setStartThresholdInFrames(threshold)
         } catch (_: RuntimeException) {
             conservative = true
         }
     }
 }
 
+internal fun localStartFrames(deviceFrames: Int, rate: Int): Int =
+    minOf(deviceFrames, rate / 10)
+
 @UnstableApi
 internal fun interactivePcm(config: AudioSink.AudioTrackConfig, direct: Boolean) =
     !direct && !config.offload && !config.tunneling &&
         config.channelConfig == AudioFormat.CHANNEL_OUT_STEREO &&
         (config.encoding == AudioFormat.ENCODING_PCM_FLOAT || config.encoding == AudioFormat.ENCODING_PCM_16BIT) &&
-        config.sampleRate in 44100..48000
+        config.sampleRate in 44100..96000
+
+internal fun localStereoFormat(rate: Int, encoding: Int, frameBytes: Int): Boolean =
+    rate in 44100..96000 &&
+        ((encoding == AudioFormat.ENCODING_PCM_FLOAT && frameBytes == 8) ||
+            (encoding == AudioFormat.ENCODING_PCM_16BIT && frameBytes == 4))
 
 internal fun requiresStandardOutput(type: Int): Boolean = when (type) {
     AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,

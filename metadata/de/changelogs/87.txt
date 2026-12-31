@@ -1,0 +1,3 @@
+• Zuverlässigere Wiedergabe nach Unterbrechungen und kürzere Wachzeiten im Hintergrund.
+• Flüssigeres Spulen, bessere Titelwechsel und schnellerer Start lokaler Musik.
+• Studio-EQ, Delay und das Zusammenspiel mehrerer Effekte verbessert.

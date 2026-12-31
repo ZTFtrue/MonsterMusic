@@ -26,11 +26,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
@@ -102,6 +102,14 @@ class PlayService : MediaLibraryService() {
     private var errorCount = 0
     private val decoderRetry = DecoderRetry()
     private val stallRetry = StallRetry()
+    private val wakeHandler = Handler(Looper.getMainLooper())
+    private val focusWake = FocusWakePolicy(
+        schedule = { task, delayMs -> wakeHandler.postDelayed(task, delayMs) },
+        cancel = { wakeHandler.removeCallbacks(it) },
+        setLocalWakeMode = { enabled ->
+            exoPlayer.setWakeMode(if (enabled) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE)
+        }
+    )
     private val history by lazy { getSharedPreferences("listening_privacy", MODE_PRIVATE) }
 
     // --- 协程作用域 (核心补充) ---
@@ -486,14 +494,18 @@ class PlayService : MediaLibraryService() {
                         }
                     }
                     .setEnableFloatOutput(true)
+                    // Float PCM bypasses Media3's 16-bit Sonic processor. Keep hardware
+                    // speed support, but don't allocate eight seconds for an 8x ceiling.
                     .setEnableAudioOutputPlaybackParameters(true)
-                    .setAudioTrackBufferSizeProvider(
-                        DefaultAudioTrackBufferSizeProvider.Builder()
-                            .setMinPcmBufferDurationUs(500_000)
-                            .setMaxPcmBufferDurationUs(1_000_000)
-                            .setPcmBufferMultiplicationFactor(4)
-                            .build()
-                    )
+                    .setAudioTrackBufferSizeProvider { minimum, encoding, mode, frameBytes, rate, bitrate, maxSpeed ->
+                        DefaultAudioSink.AudioTrackBufferSizeProvider.DEFAULT.getBufferSizeInBytes(
+                            minimum, encoding, mode, frameBytes, rate, bitrate,
+                            if (mode == DefaultAudioSink.OUTPUT_MODE_PCM) {
+                                interactive.bufferScale(rate, encoding, frameBytes,
+                                    effectManager.equalizerAudioProcessor.bitPerfectMode || usbDacManager.isEnabled)
+                            } else maxSpeed
+                        )
+                    }
                     .build()
 
                 return object : PcmSink(au, effectManager.equalizerAudioProcessor, effectManager::isBitPerfectMode,
@@ -622,7 +634,18 @@ class PlayService : MediaLibraryService() {
 
         val trackSelector = DefaultTrackSelector(this, AdaptiveTrackSelection.Factory())
 
+        // Local media can start while the loader continues to fill the queue.
+        // Keep the standard refill margin and leave network playback unchanged.
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMsForLocalPlayback(
+                DefaultLoadControl.DEFAULT_MIN_BUFFER_FOR_LOCAL_PLAYBACK_MS,
+                DefaultLoadControl.DEFAULT_MAX_BUFFER_FOR_LOCAL_PLAYBACK_MS,
+                120,
+                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_FOR_LOCAL_PLAYBACK_MS
+            )
+            .build()
         exoPlayer = ExoPlayer.Builder(this, renderersFactory)
+            .setLoadControl(loadControl)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setMediaSourceFactory(mediaSourceFactory)
             .setTrackSelector(trackSelector)
@@ -643,6 +666,12 @@ class PlayService : MediaLibraryService() {
 
     // --- Player Listener (精简版，主要逻辑保持不变) ---
     private val playerListener = object : Player.Listener {
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            focusWake.onSuppressionChanged(
+                playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+            )
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) {
                 errorCount = 0
@@ -1337,6 +1366,7 @@ class PlayService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        focusWake.clearTimer()
         logPlayback(false)
         checkpointQueue()
         exoPlayer.removeListener(playerListener)

@@ -79,9 +79,16 @@ internal open class PcmSink(
             skipUs = 0
         }
     }
+    private fun resetTiming() {
+        stamp = 0L
+        nextStamp = 0L
+        delayed = 0L
+        remainder = 0L
+        skipUs = 0L
+    }
+
     private fun resetRate() {
         rate?.reset()
-        remainder = 0
         flushedRate = false
     }
 
@@ -109,11 +116,10 @@ internal open class PcmSink(
         direct = directRequested()
         allowed = allowFade()
         mixer = null
-        skipUs = 0
         switching = false
         pending = null
         ended = false
-        delayed = 0
+        resetTiming()
         rate?.release()
         rate = null
         resetRate()
@@ -218,6 +224,7 @@ internal open class PcmSink(
                 nextStamp += buffer.remaining()/output.bytesPerFrame*1000000L/output.sampleRate
                 if (!write()) return false
             }
+            syncOverlap()
             ended = true
             dsp.queueEndOfStream()
             stamp = nextStamp
@@ -293,12 +300,11 @@ internal open class PcmSink(
         switching = false
         received = false
         boundary = false
-        skipUs = 0
         mixer?.reset()
         mixer?.start(dsp.gainDb)
         super.flush()
         buffer = AudioProcessor.EMPTY_BUFFER
-        delayed = 0
+        resetTiming()
         ended = false
         resetRate()
         converter?.flush()
@@ -308,13 +314,16 @@ internal open class PcmSink(
 
     override fun reset() {
         switching = false
+        received = false
+        boundary = false
+        ended = false
         pending = null
         buffer = AudioProcessor.EMPTY_BUFFER
         current = null
         offset = null
         mixer = null
         output = AudioProcessor.AudioFormat.NOT_SET
-        delayed = 0
+        resetTiming()
         rate?.release()
         rate = null
         converter = null
