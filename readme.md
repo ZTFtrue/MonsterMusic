@@ -162,11 +162,17 @@ The compiled APK will be located in `app/build/outputs/apk/`.
 
 ---
 
+## ❤️ Support development
+
+If you enjoy MonsterMusic, you can [support its development on Ko-fi](https://ko-fi.com/ztftrue). Donations help me maintain the player, fix bugs, and build new features. All features remain free.
+
+[![Support MonsterMusic on Ko-fi](https://img.shields.io/badge/Support%20MonsterMusic-Ko--fi-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/ztftrue)
+
 ## 🌐 Community & Translations
 
 - **Discord**: Join our community on [Discord](https://discord.gg/R9YbH9TBbJ) to discuss features, report issues, and chat.
 - **Crowdin**: Help translate MonsterMusic into your language on [Crowdin](https://crowdin.com/project/monstermusic/invite?h=d58c9ddb1dea6fafb617327d66a529b52178797).
-- **Support the Project**: Read [I need your help](./I_need_your_help.md).
+- **A personal note from the developer**: Read [I need your help](./I_need_your_help.md).
 
 ---
 

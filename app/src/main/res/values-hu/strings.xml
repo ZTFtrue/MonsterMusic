@@ -97,6 +97,7 @@
     <string name="ignore_tracks_duration_less_than">Rövid zeneszámok figyelmen kívül hagyása (a beírt értéket is beleértve)</string>
     <string name="ignore_tracks_duration_less_than_s_set_successfully_please_restart_the_app_to_take_effect">%1$s másodpercnél rövidebb zeneszámok figyelmen kívül hagyva, kérlek indítsd újra az alkalmazást a beállítások alkalmazásához</string>
     <string name="custom">Egyéni</string>
+    <string name="support_on_kofi">Támogatás a Ko-fi oldalon</string>
     <string name="join_discord">Csatlakozás a Discord szerverhez</string>
     <string name="star_share_tip">Ha tetszik, kérlek oszd meg; És ha van GitHub fiókod, kérlek csillagozd meg a projektet.</string>
     <string name="preset">Sablon</string>

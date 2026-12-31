@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -260,6 +261,27 @@ fun DrawMenu(
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .clickable {
+                        val url = "https://ko-fi.com/ztftrue"
+                        try {
+                            Utils.openBrowser(url, context)
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            android.widget.Toast.makeText(context, url, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    },
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = stringResource(R.string.support_on_kofi),
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    color = color
+                )
+            }
+            androidx.compose.material3.HorizontalDivider(color = color)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

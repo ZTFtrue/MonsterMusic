@@ -98,6 +98,7 @@
     <string name="ignore_tracks_duration_less_than">Ignorer les pistes d\'une durée inférieure à</string>
     <string name="ignore_tracks_duration_less_than_s_set_successfully_please_restart_the_app_to_take_effect">Pistes de moins de %1$s s ignorées avec succès, veuillez redémarrer l\'application pour appliquer</string>
     <string name="custom">Personnalisé</string>
+    <string name="support_on_kofi">Soutenir sur Ko-fi</string>
     <string name="join_discord">Rejoindre Discord</string>
     <string name="star_share_tip">Si vous aimez l\'application, partagez-la ! Et si vous avez un compte GitHub, donnez une étoile au projet.</string>
     <string name="preset">Préréglage</string>

@@ -98,6 +98,7 @@
     <string name="ignore_tracks_duration_less_than">指定秒数未満の曲を除外</string>
     <string name="ignore_tracks_duration_less_than_s_set_successfully_please_restart_the_app_to_take_effect">%1$s秒未満の曲の除外設定が完了しました。反映するにはアプリを再起動してください</string>
     <string name="custom">カスタム</string>
+    <string name="support_on_kofi">Ko-fi で開発を支援</string>
     <string name="join_discord">Discordに参加</string>
     <string name="star_share_tip">気に入っていただけたら共有してください。GitHubアカウントをお持ちの場合はスターをお願いします。</string>
     <string name="preset">プリセット</string>

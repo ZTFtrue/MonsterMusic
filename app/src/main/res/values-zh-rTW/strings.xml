@@ -99,6 +99,7 @@
     <string name="ignore_tracks_duration_less_than">忽略短於指定時長的曲目</string>
     <string name="ignore_tracks_duration_less_than_s_set_successfully_please_restart_the_app_to_take_effect">忽略時長小於 %1$s 秒的曲目設定成功，請重啟應用程式以生效</string>
     <string name="custom">自訂</string>
+    <string name="support_on_kofi">透過 Ko-fi 贊助開發</string>
     <string name="join_discord">加入 Discord</string>
     <string name="star_share_tip">如果你喜歡這個應用，可以分享它，讓更多的人知道；並且，如果你有一個Github賬戶，請給一個star.</string>
     <string name="preset">預設</string>

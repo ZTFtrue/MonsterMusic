@@ -97,6 +97,7 @@
     <string name="ignore_tracks_duration_less_than">Şu süreden kısa olan parçaları yoksay (dahil). -1 hiçbirini yoksaymaz, 0 süresi 0 sn veya daha az olanları yoksayar. Uygulamanın yeniden başlatılması gerekir</string>
     <string name="ignore_tracks_duration_less_than_s_set_successfully_please_restart_the_app_to_take_effect">%1$s saniyeden kısa parçaları yoksayma ayarlandı, geçerli olması için lütfen uygulamayı yeniden başlatın</string>
     <string name="custom">Özel</string>
+    <string name="support_on_kofi">Ko-fi ile destekle</string>
     <string name="join_discord">Discord\'a Katıl</string>
     <string name="star_share_tip">Beğendiyseniz lütfen paylaşın; ayrıca bir GitHub hesabınız varsa lütfen bu projeye bir yıldız verin.</string>
     <string name="preset">Önayar</string>

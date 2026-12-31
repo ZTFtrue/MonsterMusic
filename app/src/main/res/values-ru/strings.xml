@@ -98,6 +98,7 @@
     <string name="ignore_tracks_duration_less_than">Игнорировать треки короче (включительно). -1 не игнорировать, 0 игнорировать треки длительностью не более 0 с. Требуется перезапуск приложения</string>
     <string name="ignore_tracks_duration_less_than_s_set_successfully_please_restart_the_app_to_take_effect">Игнорирование треков короче %1$s с успешно установлено, перезапустите приложение</string>
     <string name="custom">Пользовательский</string>
+    <string name="support_on_kofi">Поддержать на Ko-fi</string>
     <string name="join_discord">Присоединиться к Discord</string>
     <string name="star_share_tip">Если вам нравится приложение, пожалуйста, поделитесь им; и если у вас есть аккаунт GitHub, поставьте звезду проекту.</string>
     <string name="preset">Пресет</string>

@@ -98,6 +98,7 @@
     <string name="ignore_tracks_duration_less_than">تجاهل المسارات التي مدتها أقل من</string>
     <string name="ignore_tracks_duration_less_than_s_set_successfully_please_restart_the_app_to_take_effect">تم تعيين تجاهل المسارات التي تقل مدتها عن %1$s ثانية بنجاح، يرجى إعادة تشغيل التطبيق ليتم التطبيق</string>
     <string name="custom">مخصص</string>
+    <string name="support_on_kofi">دعم التطوير عبر Ko-fi</string>
     <string name="join_discord">الانضمام إلى Discord</string>
     <string name="star_share_tip">إذا أعجبك التطبيق، يرجى مشاركته، وإذا كان لديك حساب على GitHub، فامنح المشروع نجمة.</string>
     <string name="preset">إعداد مسبق</string>
