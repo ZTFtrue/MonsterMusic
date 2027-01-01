@@ -945,16 +945,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun unbindService(conn: ServiceConnection) {
-        try {
-            super.unbindService(conn)
-        } catch (e: IllegalArgumentException) {
-            Log.w(
-                "MainActivity",
-                "ServiceConnection already unbound or not registered: ${e.message}"
-            )
-        } catch (e: Exception) {
-            Log.e("MainActivity", "Unexpected error in unbindService", e)
-        }
+        unbindRegisteredService { super.unbindService(conn) }
     }
 
     private fun onBrowserConnected(browser: MediaBrowser) {

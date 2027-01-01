@@ -28,15 +28,21 @@ class PlaySessionCallback(
     // 使用 Service 的 Scope 来执行协程任务
     private val scope = service.serviceScope
 
+    private fun isInternal(controller: MediaSession.ControllerInfo) =
+        ownsMediaController(controller.uid, controller.packageName, android.os.Process.myUid(), service.packageName)
+
     @Suppress("DEPRECATION")
     override fun onConnect(
         session: MediaSession,
         controller: MediaSession.ControllerInfo
     ): MediaSession.ConnectionResult {
-        // 将 Controller 信息传回 Service (用于后续广播通知，仅针对应用内 Controller)
-        if (controller.packageName == service.packageName) {
-            service.setControllerInfo(controller)
+        // Keep Media3 transport, browsing and search available to other apps.
+        if (!isInternal(controller)) {
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS)
+                .build()
         }
+        service.setControllerInfo(controller)
 
         val availableCommands =
             MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
@@ -100,7 +106,7 @@ class PlaySessionCallback(
                 .add(MediaCommands.COMMAND_BIT_PERFECT_STATUS_UPDATE)
                 .add(MediaCommands.COMMAND_UPDATE_REPLAYGAIN)
                 .add(MediaCommands.COMMAND_UPDATE_GAPLESS)
-                .apply { if (controller.packageName == service.packageName) add(MediaCommands.SAVED_QUEUE) }
+                .add(MediaCommands.SAVED_QUEUE)
                 .build()
 
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -114,6 +120,10 @@ class PlaySessionCallback(
         customCommand: SessionCommand,
         args: Bundle
     ): ListenableFuture<SessionResult> {
+        // Check the caller again before any side effects, including editor notifications.
+        if (!isInternal(controller)) {
+            return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
+        }
         if (com.ztftrue.music.play.activeEditors.value > 0) {
             when (customCommand.customAction.substringBefore('.')) {
                 "dsp", "echo", "reverb", "chorus", "flanger", "polyphony", "delay" ->
@@ -892,7 +902,7 @@ class PlaySessionCallback(
         scope.launch(Dispatchers.IO) {
             try {
                 service.isInitialized.await()
-                if (controller.packageName == service.packageName && mediaItems.isNotEmpty() && mediaItems.all { it.localConfiguration != null }) {
+                if (isInternal(controller) && mediaItems.isNotEmpty() && mediaItems.all { it.localConfiguration != null }) {
                     future.set(MediaSession.MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs))
                     return@launch
                 }
@@ -1251,3 +1261,6 @@ class PlaySessionCallback(
         future.set(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 }
+
+internal fun ownsMediaController(uid: Int, name: String, appUid: Int, appName: String): Boolean =
+    uid == appUid && name == appName

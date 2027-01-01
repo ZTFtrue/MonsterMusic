@@ -3,7 +3,6 @@ package com.ztftrue.music
 import android.app.Application
 import android.content.Intent
 import android.content.ServiceConnection
-import android.util.Log
 import java.io.PrintWriter
 import java.io.StringWriter
 
@@ -12,36 +11,13 @@ class MyApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         if (!BuildConfig.DEBUG) {
-            Thread.setDefaultUncaughtExceptionHandler { thread, e ->
-                if (isHarmlessServiceUnbindException(e)) {
-                    Log.w("MyApplication", "Ignoring harmless service unbind exception on ${thread.name}: ${e.message}")
-                    return@setDefaultUncaughtExceptionHandler
-                }
-                handleUncaughtException(e)
-            }
+            val previous = Thread.getDefaultUncaughtExceptionHandler() ?: return
+            Thread.setDefaultUncaughtExceptionHandler(CrashReporter(previous, ::handleUncaughtException))
         }
     }
 
     override fun unbindService(conn: ServiceConnection) {
-        try {
-            super.unbindService(conn)
-        } catch (e: IllegalArgumentException) {
-            Log.w("MyApplication", "ServiceConnection already unbound or not registered: ${e.message}")
-        } catch (e: Exception) {
-            Log.e("MyApplication", "Unexpected exception during unbindService", e)
-        }
-    }
-
-    private fun isHarmlessServiceUnbindException(e: Throwable): Boolean {
-        var current: Throwable? = e
-        while (current != null) {
-            val msg = current.message ?: ""
-            if (current is IllegalArgumentException && msg.contains("Service not registered")) {
-                return true
-            }
-            current = current.cause
-        }
-        return false
+        unbindRegisteredService { super.unbindService(conn) }
     }
 
     private fun handleUncaughtException(e: Throwable) {
@@ -55,7 +31,28 @@ class MyApplication : Application() {
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivity(intent)
-        android.os.Process.killProcess(android.os.Process.myPid())
-        kotlin.system.exitProcess(10)
+    }
+}
+
+// A duplicate unbind is recoverable only at the call site. An uncaught
+// exception has already terminated the throwing thread's normal execution.
+internal inline fun unbindRegisteredService(unbind: () -> Unit) {
+    try {
+        unbind()
+    } catch (e: IllegalArgumentException) {
+        if (e.message?.startsWith("Service not registered:") != true) throw e
+    }
+}
+
+internal class CrashReporter(
+    private val previous: Thread.UncaughtExceptionHandler,
+    private val report: (Throwable) -> Unit
+) : Thread.UncaughtExceptionHandler {
+    override fun uncaughtException(thread: Thread, error: Throwable) {
+        try {
+            report(error)
+        } finally {
+            previous.uncaughtException(thread, error)
+        }
     }
 }
