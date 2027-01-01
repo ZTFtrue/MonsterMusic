@@ -1,0 +1,3 @@
+• Low-latency preview now shows its status in Equalizer, Effects and Studio.
+• Improved buffering during speed and output changes and recovery after underruns.
+• Improved control response during resampling and crossfade.

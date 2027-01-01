@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Test
@@ -65,6 +66,13 @@ class InteractionBufferTest {
             assertTrue(controller.nextWriteUs(300_000L) > 300_000L)
             com.ztftrue.music.play.lowLatencyEditor.value = true
             controller.update()
+            assertFalse(controller.splitEnabled)
+            assertEquals(48000 * com.ztftrue.music.play.UNSPLIT_EDITOR_MS / 1000, output.bufferSizeInFrames)
+            controller.splitSupportChanged(true)
+            controller.splitSupportChanged(false)
+            assertFalse(controller.splitEnabled)
+            assertEquals(48000 * com.ztftrue.music.play.UNSPLIT_EDITOR_MS / 1000, output.bufferSizeInFrames)
+            controller.splitSupportChanged(true)
             assertTrue(controller.splitEnabled)
             assertTrue(output.bufferSizeInFrames in 1 until small)
             assertEquals(300_000L, controller.nextWriteUs(300_000L))
@@ -77,9 +85,20 @@ class InteractionBufferTest {
             controller.edit(false)
             assertEquals(full, output.bufferSizeInFrames)
             assertEquals(300_000L, controller.nextWriteUs(300_000L))
-            controller.seek()
-            controller.underrun()
             controller.edit(true)
+            controller.speedChanged(1.5f)
+            controller.parameterChanged()
+            controller.parameterChanged()
+            assertEquals(14400, output.bufferSizeInFrames)
+            controller.speedChanged(3f)
+            assertEquals(full, output.bufferSizeInFrames)
+            controller.speedChanged(1f)
+            controller.underrun()
+            assertFalse(controller.splitEnabled)
+            assertEquals(small, output.bufferSizeInFrames)
+            controller.seek()
+            assertEquals(full, output.bufferSizeInFrames)
+            controller.edit(false)
             assertEquals(full, output.bufferSizeInFrames)
         } finally {
             com.ztftrue.music.play.lowLatencyEditor.value = false

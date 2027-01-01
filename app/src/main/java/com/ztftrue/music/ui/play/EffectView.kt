@@ -205,6 +205,7 @@ fun EffectView(musicViewModel: MusicViewModel) {
             .fillMaxWidth()
             .fillMaxHeight()
     ) {
+        AudioPreviewSwitch(musicViewModel.bitPerfectUsbEnable.value && musicViewModel.connectedDacName.value != null)
         Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(

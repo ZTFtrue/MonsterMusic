@@ -126,6 +126,7 @@ internal open class PcmSink(
         val format = config.format
         if (format.sampleMimeType != MimeTypes.AUDIO_RAW) {
             output = AudioProcessor.AudioFormat.NOT_SET
+            setSplitSupport(false)
             super.configure(config)
             return
         }
@@ -193,6 +194,10 @@ internal open class PcmSink(
         val actual = format.buildUpon().setPcmEncoding(output.encoding)
             .setChannelCount(output.channelCount).setSampleRate(output.sampleRate)
             .setEncoderDelay(scale(format.encoderDelay)).setEncoderPadding(scale(format.encoderPadding)).build()
+        setSplitSupport(supportsSplitPcm(
+            input.sampleRate, input.channelCount, input.bytesPerFrame,
+            direct, mixer != null, rate != null
+        ))
         super.configure(AudioSink.AudioSinkConfig.Builder(actual)
             .setTimeline(config.timeline).setMediaPeriodId(config.mediaPeriodId)
             .setOutputChannelMapping(config.outputChannelMapping)
@@ -234,6 +239,16 @@ internal open class PcmSink(
     }
 
     private val decoded = DecodedQueue()
+    private var supportsSplit = false
+    protected open fun onSplitSupportChanged(supported: Boolean) {}
+
+    private fun setSplitSupport(supported: Boolean) {
+        if (supportsSplit == supported) return
+        supportsSplit = supported
+        onSplitSupportChanged(supported)
+    }
+
+    protected open fun shortBlocks() = false
     protected open fun splitEnabled() = false
     private var backedUp = false
     private var filling = true
@@ -290,11 +305,39 @@ internal open class PcmSink(
         else if (!splitEnabled()) 50_000L
         else refill.delayUs(android.os.SystemClock.elapsedRealtimeNanos() / 1000L)
 
+    // Keep the codec buffer until every slice is accepted. A partial write
+    // must retry the exact slice even if the editor closes in the meantime.
+    private var sliceStart = -1
+
+    private fun writeSlices(data: ByteBuffer, timeUs: Long): Boolean {
+        if (sliceStart < 0) sliceStart = data.position()
+        val end = data.limit()
+        val chunk = (input.sampleRate / 100) * input.bytesPerFrame
+        while (data.hasRemaining()) {
+            val offset = (data.position() - sliceStart) / input.bytesPerFrame
+            data.limit(minOf(end, data.position() + chunk))
+            try {
+                if (!processBlock(data, timeUs + offset * 1_000_000L / input.sampleRate, 1, queued = true)) {
+                    return false
+                }
+            } finally {
+                data.limit(end)
+            }
+        }
+        sliceStart = -1
+        return true
+    }
+
     override fun handleBuffer(data: ByteBuffer, timeUs: Long, count: Int): Boolean {
-        val eligible = splitEnabled() && !direct && pending == null && !switching &&
-            !ended && !boundary && mixer == null && rate == null && !changed() &&
-            input.sampleRate in 44100..96000 && input.channelCount == 2 &&
-            input.bytesPerFrame in 4..8 && data.hasRemaining() && count == 1
+        if (sliceStart >= 0 || (shortBlocks() && (rate != null || mixer != null) &&
+                !direct && decoded.empty && !buffer.hasRemaining() && pending == null &&
+                !switching && !ended && !boundary && !changed() && count == 1 &&
+                input.sampleRate >= 8000 && input.channelCount == 2 && input.bytesPerFrame in 4..8 &&
+                data.remaining() > input.sampleRate / 100 * input.bytesPerFrame)) {
+            return writeSlices(data, timeUs)
+        }
+        val eligible = supportsSplit && splitEnabled() && pending == null && !switching &&
+            !ended && !boundary && !changed() && data.hasRemaining() && count == 1
         if (!eligible || decoded.empty && buffer.hasRemaining()) {
             if (!decoded.empty) return false
             return processBlock(data, timeUs, count)
@@ -400,6 +443,7 @@ internal open class PcmSink(
     override fun isEnded() = !hasPendingData() && super.isEnded()
 
     override fun flush() {
+        sliceStart = -1
         decoded.reset()
         refill.reset()
         backedUp = false
@@ -421,6 +465,8 @@ internal open class PcmSink(
     }
 
     override fun reset() {
+        sliceStart = -1
+        setSplitSupport(false)
         decoded.reset()
         refill.reset()
         backedUp = false

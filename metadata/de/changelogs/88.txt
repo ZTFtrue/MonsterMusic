@@ -1,0 +1,3 @@
+• Die Vorschau mit geringer Latenz zeigt ihren Status in Equalizer, Effekten und Studio an.
+• Verbesserte Pufferung bei Tempo- und Gerätewechseln sowie nach Pufferunterläufen.
+• Schnellere Reaktion beim Anpassen von Effekten mit Resampling und Überblendung.

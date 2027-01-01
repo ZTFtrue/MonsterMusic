@@ -1,6 +1,7 @@
 package com.ztftrue.music.ui.play
 
 import android.widget.Toast
+import com.ztftrue.music.play.PreviewStatus
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -140,19 +141,7 @@ internal fun StudioPanel(
                 }
             }
             if (!embeddedTab && !show) return@Column
-            if (android.os.Build.VERSION.SDK_INT >= 31) {
-                val preview = com.ztftrue.music.play.lowLatencyEditor
-                val enabled by preview.collectAsState()
-                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("低延迟试听", "Low-latency preview"))
-                        Text(tr("仅本次编辑，可能增加耗电", "For this session only. May increase battery use."),
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(enabled, { preview.value = it }, enabled = !raw || enabled,
-                        modifier = Modifier.semantics { contentDescription = tr("低延迟试听", "Low-latency preview") })
-                }
-            }
+            AudioPreviewSwitch(raw)
         var name by remember { mutableStateOf("") }
         var names by remember { mutableStateOf(Studio.names(context)) }
         var meter by remember { mutableStateOf("") }
@@ -349,4 +338,41 @@ internal fun StudioPanel(
 private fun ValueSlider(title: String,value: Float,range: ClosedFloatingPointRange<Float>,change: (Float)->Unit) {
     Text(title,style=MaterialTheme.typography.labelMedium)
     Slider(value,change,valueRange=range)
+}
+
+@UnstableApi
+@Composable
+internal fun AudioPreviewSwitch(bypassed: Boolean = false) {
+    if (android.os.Build.VERSION.SDK_INT < 31) return
+    val zh = LocalContext.current.resources.configuration.locales[0].language == "zh"
+    fun tr(c: String, e: String) = if (zh) c else e
+    val profile by Studio.profile.collectAsState()
+    val preview = com.ztftrue.music.play.lowLatencyEditor
+    val requested by preview.collectAsState()
+    val status by com.ztftrue.music.play.previewStatus.collectAsState()
+    val raw = bypassed || profile.protection == 0
+    val title = tr("低延迟试听", "Low-latency preview")
+    val detail = when {
+        raw -> tr("原始输出，音效已旁路", "Raw output · effects bypassed")
+        !requested -> tr("仅本次编辑，可能增加耗电", "For this session only. May increase battery use.")
+        else -> when (status) {
+            PreviewStatus.SPLIT -> tr("已启用 · 分离处理", "Active · separate DSP queue")
+            PreviewStatus.STANDARD -> tr("当前音频配置使用兼容缓冲", "Compatibility buffer for this audio format")
+            PreviewStatus.RECOVERY -> tr("检测到欠载，已增加缓冲", "Buffer increased after an underrun")
+            PreviewStatus.SEEK -> tr("正在定位，暂缓低延迟试听", "Suspended while seeking")
+            PreviewStatus.SPEED -> tr("变速播放，使用安全缓冲", "Speed-adjusted buffer")
+            PreviewStatus.EXTERNAL -> tr("当前输出不支持低延迟试听", "Unavailable on this output")
+            PreviewStatus.REJECTED -> tr("设备未接受请求，使用原缓冲", "Device declined the change · original buffer")
+            PreviewStatus.RESTORE_FAILED -> tr("设备未能恢复原缓冲", "Could not restore the original buffer")
+            else -> tr("等待可用的音频输出", "Waiting for audio output")
+        }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title)
+            Text(detail, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(requested, { preview.value = it }, enabled = !raw || requested,
+            modifier = Modifier.semantics { contentDescription = title })
+    }
 }

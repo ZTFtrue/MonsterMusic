@@ -5,6 +5,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorWriteDelayTest {
+    @Test fun speedAndUnderrunMargins() {
+        assertEquals(300, speedBufferMs(1.5f, false))
+        assertEquals(400, speedBufferMs(2f, false))
+        assertEquals(0, speedBufferMs(3f, false))
+        assertEquals(0, speedBufferMs(1.5f, true))
+        assertEquals(listOf(240, 400, 0), (1..3).map(::recoveryBufferMs))
+    }
+
+    @Test fun roundedAndFailedBufferChangesRestoreOriginal() {
+        var actual = 1200
+        val rounded = applyEditorBuffer(1200, actual, 90, true, {
+            actual = if (it == 90) 100 else it
+            it
+        }, { actual })
+        assertEquals(BufferResult.RESTORED, rounded)
+        assertEquals(1200, actual)
+        actual = 90
+        assertEquals(BufferResult.RESTORE_FAILED,
+            applyEditorBuffer(1200, actual, 240, true, { -1 }, { actual }))
+        assertEquals(BufferResult.APPLIED,
+            applyEditorBuffer(1200, actual, 1200, false, { actual = it; it }, { actual }))
+        assertEquals(1200, actual)
+    }
+
+    @Test fun splitRequiresNativeStereoWithoutBypassMixingOrResampling() {
+        for (rate in listOf(32000, 44100, 48000, 96000, 192000)) {
+            for (channels in listOf(1, 2, 6)) for (bytes in 3..9) for (flags in 0..7) {
+                assertEquals(
+                    rate in 44100..96000 && channels == 2 && bytes in 4..8 && flags == 0,
+                    supportsSplitPcm(rate, channels, bytes, flags and 1 != 0,
+                        flags and 2 != 0, flags and 4 != 0)
+                )
+            }
+        }
+    }
+
     @Test fun refillTracksTwoMixerPullsWithoutCrossingTheThird() {
         for (rate in listOf(44100, 48000, 96000)) {
             for (phase in 0L until 40_000L step 1000L) {

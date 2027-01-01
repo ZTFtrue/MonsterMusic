@@ -502,7 +502,7 @@ class PlayService : MediaLibraryService() {
                             AudioDataRepository.attach(track, effectManager.equalizerAudioProcessor.blockStart)
                             currentOutput = track
                             serviceScope.launch {
-                                if (currentOutput === track) interaction.attach(track.takeIf { eligible })
+                                if (currentOutput === track) interaction.attach(track.takeIf { eligible }, unavailable = !eligible)
                             }
                             track.addOnRoutingChangedListener(routeListener,Handler(Looper.getMainLooper()))
                         }
@@ -525,6 +525,11 @@ class PlayService : MediaLibraryService() {
                 return object : PcmSink(au, effectManager.equalizerAudioProcessor, effectManager::isBitPerfectMode,
                     { !isSleeping && !usbDacManager.isEnabled && !effectManager.trackEffectEnabled },
                     { path -> incomingGain?.takeIf { it.first == path }?.second ?: 0f }) {
+                    override fun onSplitSupportChanged(supported: Boolean) {
+                        serviceScope.launch { interaction.splitSupportChanged(supported) }
+                    }
+
+                    override fun shortBlocks() = interaction.shortBlocks
                     override fun splitEnabled() = interaction.splitEnabled
                     private val transition = OutputTransition()
 
@@ -743,7 +748,7 @@ class PlayService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            interaction.update()
+            interaction.playbackChanged(isPlaying)
             if (!isPlaying) {
                 resumeCheck?.cancel()
                 pausedReady = exoPlayer.playbackState == Player.STATE_READY

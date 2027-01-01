@@ -4,6 +4,11 @@ All notable changes to MonsterMusic are documented in this file.
 
 The project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.88] - Unreleased
+- Added a session-only low-latency preview switch and output status to Equalizer, Effects and Studio.
+- Reduced the time it takes to hear adjustments during resampling and crossfade.
+- Adjusted buffering for playback speed and output changes. Playback now returns to shorter buffers after a stable period following an isolated underrun.
+
 ## [0.1.86] - 2026-11-11
 - **Low Sample Rate MP3 Playback & CBR Seeking**: Resolved playback stalling on low sample rate MPEG-2 and MPEG-2.5 Layer 3 files (e.g. 22.05 kHz) by prioritizing standard software decoders and enabling FFmpeg fallback. Enabled constant bitrate (CBR) seeking for accurate seeking without seek tables.
 - **Dialog Layout & Button Visibility**: Pinned action buttons ("Confirm", "Cancel", "Select folder") and made options scrollable across all dialogs (first scan setup, scan mode, audio decoder selector, sleep timer, lyrics folder, language switcher, operation menus) on small screens and large display font scaling.

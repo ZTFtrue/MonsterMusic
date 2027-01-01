@@ -3,6 +3,13 @@ package com.ztftrue.music.play
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+// Compute once per active sink configuration, never per decoded block.
+internal fun supportsSplitPcm(
+    sampleRate: Int, channels: Int, bytesPerFrame: Int,
+    direct: Boolean, mixing: Boolean, resampling: Boolean
+) = !direct && !mixing && !resampling && sampleRate in 44100..96000 &&
+    channels == 2 && bytesPerFrame in 4..8
+
 /** Playback-thread FIFO. A codec buffer can be released as soon as it is copied.
  * The front block stays owned here until every processed byte has been accepted. */
 internal class DecodedQueue {
