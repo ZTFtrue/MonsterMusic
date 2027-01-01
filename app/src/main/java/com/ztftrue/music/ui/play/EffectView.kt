@@ -56,6 +56,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun EffectView(musicViewModel: MusicViewModel) {
     val listState = rememberLazyListState()

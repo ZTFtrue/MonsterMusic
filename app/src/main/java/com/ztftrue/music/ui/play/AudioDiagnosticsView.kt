@@ -1,5 +1,6 @@
 package com.ztftrue.music.ui.play
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,7 @@ internal fun AudioDiagnosticsView(
     audioSessionId: Int = 0
 ) {
     val context = LocalContext.current
-    val zh = context.resources.configuration.locales[0].language == "zh"
+    val zh = LocalConfiguration.current.locales[0].language == "zh"
     fun tr(c: String, e: String) = if (zh) c else e
 
     val diag by OutputRateStrategy.diagnostics.collectAsState()

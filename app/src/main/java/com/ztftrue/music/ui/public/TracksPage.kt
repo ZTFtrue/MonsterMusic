@@ -126,6 +126,7 @@ fun TracksListPage(
     val musicPlayList = remember(anyListBase) { mutableStateOf(anyListBase) }
     val albumsList = remember { mutableStateListOf<AlbumList>() }
     var refreshCurrentValueList by remember { mutableStateOf(false) }
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val context = LocalContext.current
     var showMoreOperateDialog by remember { mutableStateOf(false) }
     var showOperatePopup by remember { mutableStateOf(false) }
@@ -335,9 +336,9 @@ fun TracksListPage(
                                         Toast.makeText(
                                             context,
                                             if (uri != null) {
-                                                context.getString(R.string.export_m3u_success, anyListBase.name)
+                                                resources.getString(R.string.export_m3u_success, anyListBase.name)
                                             } else {
-                                                context.getString(R.string.export_m3u_failed)
+                                                resources.getString(R.string.export_m3u_failed)
                                             },
                                             Toast.LENGTH_SHORT
                                         ).show()

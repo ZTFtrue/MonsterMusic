@@ -155,6 +155,7 @@ fun PlayListItemView(
     type: PlayListType,
     playList: SnapshotStateList<MusicPlayList>,
 ) {
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val context = LocalContext.current
     val number = item.trackNumber
     var showOperateDialog by remember { mutableStateOf(false) }
@@ -201,9 +202,9 @@ fun PlayListItemView(
                                 Toast.makeText(
                                     context,
                                     if (uri != null) {
-                                        context.getString(R.string.export_m3u_success, item.name)
+                                        resources.getString(R.string.export_m3u_success, item.name)
                                     } else {
-                                        context.getString(R.string.export_m3u_failed)
+                                        resources.getString(R.string.export_m3u_failed)
                                     },
                                     Toast.LENGTH_SHORT
                                 ).show()

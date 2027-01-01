@@ -1,5 +1,6 @@
 package com.ztftrue.music.ui.play
 
+import androidx.compose.ui.platform.LocalConfiguration
 import android.widget.Toast
 import com.ztftrue.music.play.PreviewStatus
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,7 +32,7 @@ internal fun StudioPanel(
     onDisableGraphicEq: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val zh = context.resources.configuration.locales[0].language == "zh"
+    val zh = LocalConfiguration.current.locales[0].language == "zh"
     fun tr(c: String,e: String) = if (zh) c else e
     val p by Studio.profile.collectAsState()
     val device by Studio.device.collectAsState()
@@ -344,7 +345,7 @@ private fun ValueSlider(title: String,value: Float,range: ClosedFloatingPointRan
 @Composable
 internal fun AudioPreviewSwitch(bypassed: Boolean = false) {
     if (android.os.Build.VERSION.SDK_INT < 31) return
-    val zh = LocalContext.current.resources.configuration.locales[0].language == "zh"
+    val zh = LocalConfiguration.current.locales[0].language == "zh"
     fun tr(c: String, e: String) = if (zh) c else e
     val profile by Studio.profile.collectAsState()
     val preview = com.ztftrue.music.play.lowLatencyEditor

@@ -74,6 +74,7 @@ import com.ztftrue.music.utils.model.EqualizerBand
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun EqualizerView(musicViewModel: MusicViewModel) {
     val listState = rememberLazyListState()

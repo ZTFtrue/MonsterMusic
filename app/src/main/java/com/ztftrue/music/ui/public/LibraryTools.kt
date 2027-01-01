@@ -1,5 +1,6 @@
 package com.ztftrue.music.ui.public
 
+import androidx.compose.ui.platform.LocalConfiguration
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -28,7 +29,7 @@ import java.io.ByteArrayOutputStream
 @Composable
 internal fun LibraryTools(vm: MusicViewModel, close: () -> Unit) {
     val context = LocalContext.current
-    val zh = context.resources.configuration.locales[0].language == "zh"
+    val zh = LocalConfiguration.current.locales[0].language == "zh"
     fun tr(c: String,e: String) = if (zh) c else e
     val prefs = remember { context.queuePrefs() }
     fun rules() = prefs.all.keys.filter { it.startsWith("rule/") }.sorted()

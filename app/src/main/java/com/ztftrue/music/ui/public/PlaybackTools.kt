@@ -1,5 +1,6 @@
 package com.ztftrue.music.ui.public
 
+import androidx.compose.ui.platform.LocalConfiguration
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.widget.Toast
@@ -42,7 +43,7 @@ import java.util.Date
 @Composable
 internal fun PlaybackTools(vm: MusicViewModel) {
     var page by rememberSaveable { mutableIntStateOf(0) }
-    val tools = if (LocalContext.current.resources.configuration.locales[0].language == "zh") "智能列表与备份" else "Smart lists & backup"
+    val tools = if (LocalConfiguration.current.locales[0].language == "zh") "智能列表与备份" else "Smart lists & backup"
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceEvenly) {
         TextButton({ page = 1 }) {
             Icon(Icons.AutoMirrored.Outlined.QueueMusic, null)
@@ -85,6 +86,7 @@ private enum class Edit { Create, Rename, Replace, Delete }
 @UnstableApi
 @Composable
 private fun SavedQueues(vm: MusicViewModel, dao: PlaybackDao, close: () -> Unit) {
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val queues by remember(dao) { dao.queues() }.collectAsState(initial = emptyList())
@@ -93,7 +95,7 @@ private fun SavedQueues(vm: MusicViewModel, dao: PlaybackDao, close: () -> Unit)
     var name by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     fun notify(message: Int, count: Int = 0) {
-        Toast.makeText(context, context.getString(message, count), Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, resources.getString(message, count), Toast.LENGTH_SHORT).show()
     }
     fun command(open: Boolean, id: Long, delete: Boolean = false) {
         val browser = vm.browser?.takeIf { it.isConnected }
