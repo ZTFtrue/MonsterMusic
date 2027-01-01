@@ -27,7 +27,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -35,7 +34,6 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.ListenableFuture
-import com.ztftrue.music.play.AudioDataRepository
 import com.ztftrue.music.play.CustomMetadataKeys
 import com.ztftrue.music.play.MediaItemUtils
 import com.ztftrue.music.play.manager.MediaCommands
@@ -75,7 +73,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -114,7 +111,6 @@ class MusicViewModel : ViewModel() {
     lateinit var navController: SnapshotStateList<Any>
     var themeSelected = mutableIntStateOf(0)
     var editTrackEnable = mutableStateOf(false)
-    private val _visualizationData = MutableLiveData<List<Float>>()
     var loadingTracks = mutableStateOf(false)
 
 
@@ -343,27 +339,7 @@ class MusicViewModel : ViewModel() {
         repeatModel.intValue = Player.REPEAT_MODE_ALL
     }
 
-    private fun subscribeToVisualizationData() {
-        viewModelScope.launch {
-            var lastPostTime = 0L
-            AudioDataRepository.visualizationDataFlow
-                .collectLatest { fftArray ->
-                    // Only allocate and post if an observer is actually listening to LiveData,
-                    // and throttle to ~30 FPS to avoid flooding the Android Main Looper MessageQueue
-                    if (_visualizationData.hasActiveObservers()) {
-                        val now = System.currentTimeMillis()
-                        if (now - lastPostTime >= 33L) {
-                            lastPostTime = now
-                            _visualizationData.postValue(fftArray.toList())
-                        }
-                    }
-                }
-        }
-    }
-
-
     init {
-        subscribeToVisualizationData()
         val band = ArrayList<EqualizerBand>()
         for ((index, element) in Utils.bandsCenter.withIndex()) {
             val hz = if (element < 1000) {

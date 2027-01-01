@@ -1,48 +1,76 @@
 package com.ztftrue.music.play
 
 
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import android.media.AudioTrack
 
-/**
- * 一个单例的数据仓库，用于在应用内广播音频处理数据。
- * 这是 Service 和 ViewModel 之间的解耦层和通信桥梁。
- */
+/** Bounded spectrum history indexed by output frames, independent of decoder bursts. */
+internal class SpectrumHistory {
+    private val frames = LongArray(128)
+    private val bands = Array(frames.size) { FloatArray(32) }
+    private var count = 0
+    private var next = 0
+
+    fun reset() { count = 0; next = 0 }
+
+    fun push(frame: Long, data: FloatArray) {
+        frames[next] = frame
+        data.copyInto(bands[next])
+        next = (next + 1) % frames.size
+        if (count < frames.size) count++
+    }
+
+    fun read(frame: Long, rate: Int, dest: FloatArray): Boolean {
+        var i = next
+        repeat(count) {
+            val newer = i
+            i = (i + frames.size - 1) % frames.size
+            val age = frame - frames[i]
+            if (age >= 0) {
+                if (age > rate / 4) return false
+                val span = frames[newer] - frames[i]
+                val fraction = if (it == 0 || span !in 1L..(rate / 10).toLong()) 0f else age.toFloat() / span
+                for (j in 0 until minOf(32, dest.size)) {
+                    val a = bands[i][j]
+                    dest[j] = a + (bands[newer][j] - a) * fraction
+                }
+                return true
+            }
+        }
+        return false
+    }
+}
+
 object AudioDataRepository {
+    private val history = SpectrumHistory()
+    @Volatile private var output: AudioTrack? = null
+    private var origin = 0L
+    private var lastHead = 0L
+    private var wraps = 0L
+
+    internal fun attach(track: AudioTrack?, firstFrame: Long) = synchronized(dataLock) {
+        origin = firstFrame
+        lastHead = 0
+        wraps = 0
+        output = track
+        if (track == null) history.reset()
+    }
+
+    internal fun enqueue(frame: Long, data: FloatArray) = synchronized(dataLock) {
+        history.push(frame, data)
+    }
 
     private val dataLock = Any()
     private val latestFftData = FloatArray(32)
     @Volatile
     private var dataTimestampNs = 0L
 
-    // 1. 创建一个私有的、可变的 SharedFlow
-    //    - FloatArray: 我们要传输的数据类型
-    //    - replay = 0: 这是一个“热”流，新的订阅者不会收到之前已经发出的数据。这对于实时数据非常重要。
-    //    - extraBufferCapacity = 1: 缓冲区大小。
-    //    - onBufferOverflow = BufferOverflow.DROP_OLDEST: 永远不会拒绝新数据，保证实时性并避免丢弃最新帧
-    private val _visualizationDataFlow =
-        MutableSharedFlow<FloatArray>(
-            replay = 0,
-            extraBufferCapacity = 1,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST
-        )
-
-    // 2. 暴露一个公有的、不可变的 SharedFlow
-    //    这遵循了 Kotlin 的封装原则，外部只能订阅，不能发射
-    val visualizationDataFlow = _visualizationDataFlow.asSharedFlow()
-
-    /**
-     * 由数据生产者（如 AudioProcessor）调用，用于发射新的可视化数据。
-     * @param data 新的 FFT 数据数组。
-     */
     fun postVisualizationData(data: FloatArray) {
         synchronized(dataLock) {
             val len = minOf(data.size, latestFftData.size)
             System.arraycopy(data, 0, latestFftData, 0, len)
             dataTimestampNs = System.nanoTime()
         }
-        _visualizationDataFlow.tryEmit(data)
+
     }
 
     /**
@@ -51,6 +79,23 @@ object AudioDataRepository {
      * @return 如果成功复制了有效音频数据则返回 true，否则返回 false
      */
     fun getLatestVisualizationData(destination: FloatArray): Boolean {
+        val track = output
+        if (track != null) {
+            destination.fill(0f)
+            try {
+                if (track.playState != AudioTrack.PLAYSTATE_PLAYING) return false
+                val head = track.playbackHeadPosition.toLong() and 0xffffffffL
+                val rate = track.sampleRate
+                synchronized(dataLock) {
+                    if (track !== output) return false
+                    if (lastHead - head > 0x80000000L) wraps += 1L shl 32
+                    lastHead = head
+                    return history.read(origin + wraps + head, rate, destination)
+                }
+            } catch (_: IllegalStateException) {
+                return false
+            }
+        }
         synchronized(dataLock) {
             if (dataTimestampNs == 0L) {
                 destination.fill(0f)
@@ -73,6 +118,7 @@ object AudioDataRepository {
      */
     fun clearVisualizationData() {
         synchronized(dataLock) {
+            history.reset()
             latestFftData.fill(0f)
             dataTimestampNs = 0L
         }

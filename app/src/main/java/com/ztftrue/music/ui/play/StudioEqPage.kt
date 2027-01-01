@@ -1,6 +1,7 @@
 package com.ztftrue.music.ui.play
 
 import android.os.Bundle
+import com.ztftrue.music.play.prepareAudioEdit
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +22,7 @@ fun StudioEqPage(
     musicViewModel: MusicViewModel,
     navController: SnapshotStateList<Any>,
 ) {
+    com.ztftrue.music.play.MonitorAudioEdits()
     Scaffold(
         topBar = {
             BackTopBar(navController, stringResource(R.string.studio_peq_tab))
@@ -30,6 +32,7 @@ fun StudioEqPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .prepareAudioEdit()
         ) {
             item {
                 StudioPanel(

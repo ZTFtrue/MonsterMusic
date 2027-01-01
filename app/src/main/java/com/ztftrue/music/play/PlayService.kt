@@ -78,10 +78,12 @@ import kotlinx.coroutines.withContext
 class PlayService : MediaLibraryService() {
 
     @Volatile private var currentOutput: android.media.AudioTrack? = null
+    private val interaction = InteractionBuffer()
     private var outputGeneration = 0L
     private val routeListener = android.media.AudioRouting.OnRoutingChangedListener { output ->
         if (output !== currentOutput) return@OnRoutingChangedListener
         outputGeneration++
+        interaction.update()
         output.routedDevice?.let { device ->
             Studio.route(this, actual = device)
             usbDacManager.onActualRoute(device)
@@ -275,7 +277,10 @@ class PlayService : MediaLibraryService() {
         else order(storeMode(id,true))
     }
 
+    private val seekCheckpoint = Runnable { checkpointQueue() }
+
     private fun checkpointQueue() {
+        wakeHandler.removeCallbacks(seekCheckpoint)
         val queue = playListCurrent?.takeIf { it.type == PlayListType.Queue && it.id > 0 } ?: return
         val index = exoPlayer.currentMediaItemIndex
         val ordinal = savedOrdinals?.getOrNull(index) ?: index
@@ -400,6 +405,11 @@ class PlayService : MediaLibraryService() {
         // 2. 初始化播放器 (需要 effectManager 准备好)
         initExoPlayer()
         exoPlayerInstance = exoPlayer
+        serviceScope.launch { activeEditors.collect { interaction.edit(it > 0) } }
+        serviceScope.launch { lowLatencyEditor.collect { interaction.update() } }
+        serviceScope.launch {
+            editorActivity.collect { if (activeEditors.value > 0) interaction.parameterChanged() }
+        }
         Studio.processor = effectManager.equalizerAudioProcessor
         Studio.route(this,true)
         usbDacManager.init(exoPlayer)
@@ -488,8 +498,12 @@ class PlayService : MediaLibraryService() {
                     .setAudioTrackProvider { config, attributes, sessionId, ctx ->
                         val direct = effectManager.equalizerAudioProcessor.bitPerfectMode || usbDacManager.isEnabled
                         DefaultAudioSink.AudioTrackProvider.DEFAULT.getAudioTrack(config, attributes, sessionId, ctx).also { track ->
-                            interactive.configure(track, config, direct)
+                            val eligible = interactive.configure(track, config, direct)
+                            AudioDataRepository.attach(track, effectManager.equalizerAudioProcessor.blockStart)
                             currentOutput = track
+                            serviceScope.launch {
+                                if (currentOutput === track) interaction.attach(track.takeIf { eligible })
+                            }
                             track.addOnRoutingChangedListener(routeListener,Handler(Looper.getMainLooper()))
                         }
                     }
@@ -511,6 +525,7 @@ class PlayService : MediaLibraryService() {
                 return object : PcmSink(au, effectManager.equalizerAudioProcessor, effectManager::isBitPerfectMode,
                     { !isSleeping && !usbDacManager.isEnabled && !effectManager.trackEffectEnabled },
                     { path -> incomingGain?.takeIf { it.first == path }?.second ?: 0f }) {
+                    override fun splitEnabled() = interaction.splitEnabled
                     private val transition = OutputTransition()
 
                     private fun fadeQueuedAudio() {
@@ -570,6 +585,9 @@ class PlayService : MediaLibraryService() {
                 eventListener: AudioRendererEventListener,
                 out: ArrayList<Renderer>
             ) {
+                val pcm = audioSink as? PcmSink
+                fun wakeup(defaultUs: Long): Long =
+                    pcm?.writeDelayUs(interaction.nextWriteUs(defaultUs)) ?: defaultUs
                 val mediaCodecAudioRenderer = object : MediaCodecAudioRenderer(
                     context,
                     codecAdapterFactory,
@@ -579,6 +597,23 @@ class PlayService : MediaLibraryService() {
                     eventListener,
                     audioSink
                 ) {
+                    override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+                        try {
+                            if (pcm?.pumpDecoded() == true) return
+                        } catch (e: AudioSink.WriteException) {
+                            throw createRendererException(e, e.format, e.isRecoverable, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED)
+                        } catch (e: AudioSink.InitializationException) {
+                            throw createRendererException(e, e.format, e.isRecoverable, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED)
+                        }
+                        super.render(positionUs, elapsedRealtimeUs)
+                    }
+
+                    override fun getDurationToProgressUs(
+                        positionUs: Long, elapsedRealtimeUs: Long, isOnBufferAvailableListenerRegistered: Boolean
+                    ): Long = wakeup(super.getDurationToProgressUs(
+                        positionUs, elapsedRealtimeUs, isOnBufferAvailableListenerRegistered
+                    ))
+
                     override fun getDecoderInfos(
                         mediaCodecSelector: MediaCodecSelector,
                         format: Format,
@@ -595,11 +630,25 @@ class PlayService : MediaLibraryService() {
                 if (extensionRendererMode == EXTENSION_RENDERER_MODE_OFF) return
                 if (!FfmpegLibrary.isAvailable()) return
 
-                val ffmpegRenderer = SafeFfmpegAudioRenderer(
+                val ffmpegRenderer = object : SafeFfmpegAudioRenderer(
                     eventHandler,
                     eventListener,
                     audioSink
-                )
+                ) {
+                    override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+                        try {
+                            if (pcm?.pumpDecoded() == true) return
+                        } catch (e: AudioSink.WriteException) {
+                            throw createRendererException(e, e.format, e.isRecoverable, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED)
+                        } catch (e: AudioSink.InitializationException) {
+                            throw createRendererException(e, e.format, e.isRecoverable, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED)
+                        }
+                        super.render(positionUs, elapsedRealtimeUs)
+                    }
+
+                    override fun getDurationToProgressUs(positionUs: Long, elapsedRealtimeUs: Long): Long =
+                        wakeup(super.getDurationToProgressUs(positionUs, elapsedRealtimeUs))
+                }
                 if (extensionRendererMode == EXTENSION_RENDERER_MODE_PREFER) {
                     out.add(0, ffmpegRenderer)
                 } else {
@@ -662,11 +711,26 @@ class PlayService : MediaLibraryService() {
         exoPlayer.pauseAtEndOfMediaItems = false
         exoPlayer.shuffleOrder = NoShuffleOrder(0)
         exoPlayer.addListener(playerListener)
+        exoPlayer.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onAudioUnderrun(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long
+            ) {
+                interaction.underrun()
+            }
+        })
     }
 
     // --- Player Listener (精简版，主要逻辑保持不变) ---
     private val playerListener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            headsetCallback?.cancel()
+        }
+
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+                headsetCallback?.cancel()
+            }
             focusWake.onSuppressionChanged(
                 playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
             )
@@ -679,6 +743,7 @@ class PlayService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            interaction.update()
             if (!isPlaying) {
                 resumeCheck?.cancel()
                 pausedReady = exoPlayer.playbackState == Player.STATE_READY
@@ -755,7 +820,11 @@ class PlayService : MediaLibraryService() {
         ) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 resumeCheck?.cancel()
-                checkpointQueue()
+                // Track changes already flush the sink. Avoid resizing the outgoing track.
+                if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex) interaction.seek()
+                // Coalesce queued database writes during continuous scrubbing.
+                wakeHandler.removeCallbacks(seekCheckpoint)
+                wakeHandler.postDelayed(seekCheckpoint, 250L)
             }
         }
 
@@ -856,6 +925,7 @@ class PlayService : MediaLibraryService() {
 
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
             usbDacManager.onPlaybackSettingsChanged()
+            interaction.speedChanged(playbackParameters.speed)
             super.onPlaybackParametersChanged(playbackParameters)
             effectManager.changedPlaPlaybackParameters(playbackParameters)
         }
@@ -1262,7 +1332,8 @@ class PlayService : MediaLibraryService() {
         effectManager.applyPlaybackParameters(exoPlayer)
 
         // 恢复队列
-        if (musicQueue.isNotEmpty()) {
+        // A reconnected controller may have supplied a new queue while Room was loading.
+        if (musicQueue.isNotEmpty() && exoPlayer.mediaItemCount == 0) {
             val mediaItems = musicQueue.map { MediaItemUtils.musicItemToMediaItem(it) }
 
             exoPlayer.shuffleModeEnabled = SharedPreferencesUtils.getEnableShuffle(this)
@@ -1367,6 +1438,9 @@ class PlayService : MediaLibraryService() {
 
     override fun onDestroy() {
         focusWake.clearTimer()
+        Studio.flushEdits()
+        interaction.close()
+        headsetCallback?.close()
         logPlayback(false)
         checkpointQueue()
         exoPlayer.removeListener(playerListener)
@@ -1379,6 +1453,8 @@ class PlayService : MediaLibraryService() {
 
         SharedPreferencesUtils.saveCurrentDuration(this, exoPlayer.currentPosition)
 
+        currentOutput?.removeOnRoutingChangedListener(routeListener)
+        AudioDataRepository.attach(null, 0)
         currentOutput = null
         Studio.processor = null
         effectManager.release()

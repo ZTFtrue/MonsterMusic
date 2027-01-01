@@ -13,6 +13,106 @@ import kotlin.math.*
 
 @UnstableApi
 class PcmSinkTest {
+    @Test fun directPrefixAndQueuedTailMatchAfterCodecReuse() {
+        fun render(stall: Boolean): ByteArray {
+            val result = ByteBuffer.allocate(4096 * 8)
+            var calls = 0
+            val target = Proxy.newProxyInstance(
+                AudioSink::class.java.classLoader, arrayOf(AudioSink::class.java)
+            ) { _, method, args ->
+                when (method.name) {
+                    "handleBuffer" -> {
+                        val data = args[0] as ByteBuffer
+                        if (stall && ++calls == 2) {
+                            repeat(32) { result.put(data.get()) }
+                            false
+                        } else {
+                            result.put(data)
+                            true
+                        }
+                    }
+                    "supportsFormat", "isEnded" -> true
+                    "hasPendingData" -> false
+                    else -> null
+                }
+            } as AudioSink
+            val dsp = EqualizerAudioProcessor().apply { setPreamp(true, -6f) }
+            val sink = object : PcmSink(target, dsp, allowFade = { false }) {
+                override fun splitEnabled() = true
+            }
+            try {
+                sink.configure(AudioSink.AudioSinkConfig.Builder(Format.Builder()
+                    .setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_FLOAT)
+                    .setSampleRate(48000).setChannelCount(2).build()).build())
+                val source = ByteBuffer.allocateDirect(result.capacity() + 16).order(ByteOrder.nativeOrder())
+                source.position(16)
+                repeat(8192) { source.putFloat((sin(it * .04) * .25).toFloat()) }
+                source.position(16)
+                check(sink.handleBuffer(source, 0L, 1) && !source.hasRemaining())
+                source.clear()
+                while (source.hasRemaining()) source.putFloat(Float.NaN)
+                sink.pumpDecoded()
+                sink.playToEndOfStream()
+                check(result.position() == result.capacity() && sink.isEnded)
+                return result.array()
+            } finally {
+                sink.reset()
+            }
+        }
+        check(render(false).contentEquals(render(true)))
+    }
+    @Test fun decodedBacklogSurvivesPauseAndDrainsBeforeEnd() {
+        val stamps = mutableListOf<Long>()
+        var writable = false
+        var finished = false
+        val target = Proxy.newProxyInstance(
+            AudioSink::class.java.classLoader, arrayOf(AudioSink::class.java)
+        ) { _, method, args ->
+            when (method.name) {
+                "handleBuffer" -> {
+                    val pcm = args[0] as ByteBuffer
+                    if (writable) {
+                        stamps.add(args[1] as Long)
+                        pcm.position(pcm.limit())
+                    }
+                    writable
+                }
+                "supportsFormat" -> true
+                "hasPendingData" -> false
+                "playToEndOfStream" -> { finished = true; null }
+                else -> null
+            }
+        } as AudioSink
+        val sink = object : PcmSink(target, EqualizerAudioProcessor(), allowFade = { false }) {
+            override fun splitEnabled() = true
+        }
+        val config = AudioSink.AudioSinkConfig.Builder(Format.Builder()
+            .setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_FLOAT)
+            .setSampleRate(48000).setChannelCount(2).build()).build()
+        fun send(time: Long) {
+            val data = ByteBuffer.allocateDirect(1920 * 8).order(ByteOrder.nativeOrder())
+            check(sink.handleBuffer(data, time, 1) && !data.hasRemaining())
+        }
+        try {
+            sink.configure(config)
+            send(7000000)
+            sink.flush()
+            send(1000000)
+            send(1040000)
+            sink.pause()
+            sink.play()
+            sink.playToEndOfStream()
+            check(!finished && sink.hasPendingData())
+            writable = true
+            sink.pumpDecoded()
+            sink.playToEndOfStream()
+            check(finished && stamps.first() == 1000000L && stamps.size >= 4)
+            check(stamps.zipWithNext().all { (a, b) -> b > a && b - a <= 20001L })
+        } finally {
+            sink.reset()
+        }
+    }
+
     @Test fun pauseKeepsPartialWriteAndSeekDropsItsTimestamp() {
         val stamps = mutableListOf<Long>()
         val target = Proxy.newProxyInstance(

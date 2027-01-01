@@ -22,7 +22,7 @@ import androidx.media3.exoplayer.audio.DecoderAudioRenderer;
  * NEON crashes in libffmpegJNI (swri_oldapi_conv_fltp_to_s16_nch_neon).
  */
 @UnstableApi
-public final class SafeFfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioDecoder> {
+public class SafeFfmpegAudioRenderer extends DecoderAudioRenderer<FfmpegAudioDecoder> {
 
   private static final String TAG = "SafeFfmpegAudioRenderer";
   private static final int NUM_BUFFERS = 16;

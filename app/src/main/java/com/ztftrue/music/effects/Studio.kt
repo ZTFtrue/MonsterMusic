@@ -112,9 +112,30 @@ internal object Studio {
     fun names(c: Context) = prefs(c).all.keys.filter { it.startsWith("preset/") }.map { it.drop(7) }.sorted()
     fun save(c: Context, name: String) = prefs(c).edit().putString("preset/$name",profile.value.encode()).apply()
     fun load(c: Context, name: String) = update(c, Profile.decode(prefs(c).getString("preset/$name",null)!!).copy(advanced=profile.value.advanced))
+    private val writer by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private var pendingSave: Runnable? = null
+
+    internal fun flushEdits() {
+        pendingSave?.let {
+            writer.removeCallbacks(it)
+            it.run()
+        }
+    }
+
     fun update(c: Context, value: Profile) {
-        prefs(c).edit().putString("route/"+device.value,value.encode()).apply()
+        com.ztftrue.music.play.notifyAudioEdit()
+        val key = "route/" + device.value
+        val storage = prefs(c)
         publish(value)
+        pendingSave?.let { writer.removeCallbacks(it) }
+        val save = Runnable {
+            pendingSave = null
+            storage.edit().putString(key, value.encode()).apply()
+        }
+        if (com.ztftrue.music.play.activeEditors.value > 0) {
+            pendingSave = save
+            writer.postDelayed(save, 650L)
+        } else save.run()
     }
     private external fun downmix(mode: Int)
     private fun publish(value: Profile) {
@@ -143,6 +164,7 @@ internal object Studio {
 
     internal fun selectRoute(c: Context, key: String, force: Boolean = false) {
         if (!force && key == device.value) return
+        flushEdits()
         device.value = key
         val raw = prefs(c).getString("route/$key",null)
         publish(raw?.let { runCatching { Profile.decode(it) }.getOrNull() } ?: Profile())

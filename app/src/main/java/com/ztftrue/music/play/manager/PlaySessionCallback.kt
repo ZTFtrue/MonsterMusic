@@ -114,6 +114,12 @@ class PlaySessionCallback(
         customCommand: SessionCommand,
         args: Bundle
     ): ListenableFuture<SessionResult> {
+        if (com.ztftrue.music.play.activeEditors.value > 0) {
+            when (customCommand.customAction.substringBefore('.')) {
+                "dsp", "echo", "reverb", "chorus", "flanger", "polyphony", "delay" ->
+                    com.ztftrue.music.play.notifyAudioEdit()
+            }
+        }
         val future = SettableFuture.create<SessionResult>()
 
         // 简化：对于立即返回的 void 操作，可以直接 return

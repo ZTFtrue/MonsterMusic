@@ -140,6 +140,19 @@ internal fun StudioPanel(
                 }
             }
             if (!embeddedTab && !show) return@Column
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                val preview = com.ztftrue.music.play.lowLatencyEditor
+                val enabled by preview.collectAsState()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("低延迟试听", "Low-latency preview"))
+                        Text(tr("仅本次编辑，可能增加耗电", "For this session only. May increase battery use."),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(enabled, { preview.value = it }, enabled = !raw || enabled,
+                        modifier = Modifier.semantics { contentDescription = tr("低延迟试听", "Low-latency preview") })
+                }
+            }
         var name by remember { mutableStateOf("") }
         var names by remember { mutableStateOf(Studio.names(context)) }
         var meter by remember { mutableStateOf("") }

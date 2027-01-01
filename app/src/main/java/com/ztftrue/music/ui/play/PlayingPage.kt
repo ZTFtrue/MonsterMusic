@@ -1,6 +1,7 @@
 package com.ztftrue.music.ui.play
 
 import android.os.Bundle
+import com.ztftrue.music.play.prepareAudioEdit
 import android.util.Log
 import android.view.MotionEvent
 import android.widget.Toast
@@ -203,6 +204,9 @@ fun PlayingPage(
         }
     }
     val pagerTabState = rememberPagerState { playViewTab.size }
+    when (playViewTab.getOrNull(pagerTabState.currentPage)?.id) {
+        EqualizerID, EffectID -> com.ztftrue.music.play.MonitorAudioEdits()
+    }
     val coroutineScope = rememberCoroutineScope()
     var showDialog by remember { mutableStateOf(false) }
     var isCheckedAudoDismissDicPop by remember {
@@ -1509,9 +1513,7 @@ fun PlayingPage(
                     modifier = Modifier
                         .fillMaxHeight()
                         .padding(it)
-                        .pointerInput(Unit) {
-
-                        },
+                        .prepareAudioEdit(),
                     userScrollEnabled = false
                 ) { id ->
                     when (playViewTab.getOrNull(id)?.id) {

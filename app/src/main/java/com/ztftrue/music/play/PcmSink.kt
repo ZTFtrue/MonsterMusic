@@ -233,9 +233,112 @@ internal open class PcmSink(
         return write()
     }
 
+    private val decoded = DecodedQueue()
+    protected open fun splitEnabled() = false
+    private var backedUp = false
+    private var filling = true
+    private val refill = RefillClock()
+
+    // Called before the renderer requests more codec output. While a DSP block
+    // is partially written, retry that exact block without processing it twice.
+    internal fun pumpDecoded(): Boolean {
+        if (decoded.empty) return false
+        val nowUs = android.os.SystemClock.elapsedRealtimeNanos() / 1000L
+        // Codec availability notifications can arrive well before the next write.
+        if (!filling && splitEnabled() && refill.delayUs(nowUs) > 5_000L) return true
+        val pendingBytes = buffer.remaining()
+        var advanced = false
+        backedUp = false
+        while (!decoded.empty) {
+            val block = decoded.front
+            val end = block.limit()
+            val offset = block.position() / input.bytesPerFrame
+            block.limit(minOf(end, block.position() + input.sampleRate / 50 * input.bytesPerFrame))
+            val consumed = processBlock(block, decoded.timeUs + offset * 1000000L / input.sampleRate, 1)
+            block.limit(end)
+            if (!consumed) {
+                backedUp = true
+                break
+            }
+            advanced = true
+            if (!block.hasRemaining()) decoded.pop()
+        }
+        if (backedUp) {
+            // A retry of the same DSP output may accept no bytes. Such a retry
+            // must not grant the device another full queue's worth of time.
+            val progressed = advanced || buffer.remaining() < pendingBytes
+            val completed = android.os.SystemClock.elapsedRealtimeNanos() / 1000L
+            refill.retry(nowUs, progressed, completed)
+            if (progressed && splitEnabled()) observeWrite(completed)
+        } else {
+            refill.drained()
+        }
+        if (decoded.empty && !splitEnabled()) decoded.reset()
+        // A full FIFO means the renderer already holds the next packet for
+        // retry. Drain to that packet so its first frames can go straight to DSP.
+        if (decoded.empty) filling = true
+        return !decoded.empty && !filling
+    }
+
+    private fun observeWrite(nowUs: Long) {
+        val accepted = dsp.blockStart + buffer.position() / output.bytesPerFrame
+        refill.observeFull(nowUs, accepted, output.sampleRate)
+    }
+
+    internal fun writeDelayUs(defaultUs: Long): Long =
+        if (decoded.empty) defaultUs
+        else if (!splitEnabled()) 50_000L
+        else refill.delayUs(android.os.SystemClock.elapsedRealtimeNanos() / 1000L)
+
     override fun handleBuffer(data: ByteBuffer, timeUs: Long, count: Int): Boolean {
-        if (!buffer.hasRemaining() && !switching && changed() && pending == null) pending = current
-        pending?.let { config ->
+        val eligible = splitEnabled() && !direct && pending == null && !switching &&
+            !ended && !boundary && mixer == null && rate == null && !changed() &&
+            input.sampleRate in 44100..96000 && input.channelCount == 2 &&
+            input.bytesPerFrame in 4..8 && data.hasRemaining() && count == 1
+        if (!eligible || decoded.empty && buffer.hasRemaining()) {
+            if (!decoded.empty) return false
+            return processBlock(data, timeUs, count)
+        }
+        val limit = input.sampleRate * input.bytesPerFrame * 7 / 10
+        if (data.remaining() > minOf(limit, 65536)) {
+            return decoded.empty && processBlock(data, timeUs, count)
+        }
+        // The codec still owns this buffer. Process available frames synchronously,
+        // copying only the tail that must outlive this call. Never retain its address.
+        var queuedTimeUs = timeUs
+        if (decoded.empty && data.isDirect && data.order() == java.nio.ByteOrder.nativeOrder()) {
+            val start = data.position()
+            val end = data.limit()
+            val chunk = input.sampleRate / 50 * input.bytesPerFrame
+            while (data.hasRemaining()) {
+                data.limit(minOf(end, data.position() + chunk))
+                val accepted = try {
+                    processBlock(data, queuedTimeUs, count, queued = true)
+                } finally {
+                    data.limit(end)
+                }
+                if (!accepted) {
+                    backedUp = true
+                    val completed = android.os.SystemClock.elapsedRealtimeNanos() / 1000L
+                    refill.blocked(completed)
+                    observeWrite(completed)
+                    break
+                }
+                queuedTimeUs = timeUs + (data.position() - start) / input.bytesPerFrame * 1000000L / input.sampleRate
+            }
+            if (!data.hasRemaining()) return true
+        }
+        if (!decoded.offer(data, queuedTimeUs, limit)) {
+            filling = false
+            return false
+        }
+        if (!backedUp) pumpDecoded()
+        return true
+    }
+
+    private fun processBlock(data: ByteBuffer, timeUs: Long, count: Int, queued: Boolean = !decoded.empty): Boolean {
+        if (!queued && !buffer.hasRemaining() && !switching && changed() && pending == null) pending = current
+        pending?.takeIf { !queued }?.let { config ->
             val old = current?.format
             val new = config.format
             if (!switching && mixer != null && !changed() && !ended && !tooShort(config) &&
@@ -290,19 +393,24 @@ internal open class PcmSink(
     }
 
     override fun playToEndOfStream() {
-        if (finish()) super.playToEndOfStream()
+        if (decoded.empty && finish()) super.playToEndOfStream()
     }
 
-    override fun hasPendingData() = delayed > 0 && !ended || buffer.hasRemaining() || super.hasPendingData()
+    override fun hasPendingData() = !decoded.empty || delayed > 0 && !ended || buffer.hasRemaining() || super.hasPendingData()
     override fun isEnded() = !hasPendingData() && super.isEnded()
 
     override fun flush() {
+        decoded.reset()
+        refill.reset()
+        backedUp = false
+        filling = true
         switching = false
         received = false
         boundary = false
         mixer?.reset()
         mixer?.start(dsp.gainDb)
         super.flush()
+        AudioDataRepository.clearVisualizationData()
         buffer = AudioProcessor.EMPTY_BUFFER
         resetTiming()
         ended = false
@@ -313,6 +421,10 @@ internal open class PcmSink(
     }
 
     override fun reset() {
+        decoded.reset()
+        refill.reset()
+        backedUp = false
+        filling = true
         switching = false
         received = false
         boundary = false

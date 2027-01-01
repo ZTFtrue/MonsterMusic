@@ -72,6 +72,7 @@ class EqualizerAudioProcessor : AudioProcessor {
     private external fun processPcmDirectNative(
         handle: Long,
         inputBuffer: ByteBuffer,
+        inputOffset: Int,
         outputBuffer: ByteBuffer,
         framesCount: Int,
         channelCount: Int,
@@ -170,14 +171,16 @@ class EqualizerAudioProcessor : AudioProcessor {
         if (nativeEqualizerHandle != 0L) {
             setPeakNative(nativeEqualizerHandle,value.peak,value.release,value.protection==2 || mixing,!value.advanced)
             if (value.advanced != previous.advanced) applyBass()
-            if (value.advanced != previous.advanced || value.protection != previous.protection ||
-                value.enabled != previous.enabled || value.bands != previous.bands ||
-                value.pre != previous.pre || value.channelLinked != previous.channelLinked ||
-                value.rightBands != previous.rightBands) {
+            val modeChanged = value.advanced != previous.advanced ||
+                value.protection != previous.protection || value.enabled != previous.enabled
+            val filtersChanged = modeChanged || value.bands != previous.bands ||
+                value.channelLinked != previous.channelLinked || value.rightBands != previous.rightBands
+            // Gain-only edits leave the filter bank and its history untouched.
+            if (filtersChanged) {
                 setEqualizerTypeNative(nativeEqualizerHandle, if (studio.enabled) 0 else equalizerType)
-                applyPreamp()
-                restoreBands()
             }
+            if (filtersChanged || value.pre != previous.pre) applyPreamp()
+            if (filtersChanged) restoreBands()
         }
     }
 
@@ -246,16 +249,14 @@ class EqualizerAudioProcessor : AudioProcessor {
 
     // Visualization
     private val fftSize = 512
-    private val halfFftSize = fftSize / 2
-    private val visRingBufferLen = 4096
-    private var visRingBuffer = FloatArray(visRingBufferLen)
+    private var visPcmBuffer = FloatArray(4096)
+    private val visTempArray = FloatArray(fftSize)
+    private val visDownsampled = FloatArray(32)
+    private var visualFrames = 0L
+    internal var blockStart = 0L
+        private set
+    private var nextSpectrum = 0L
     private var visWritePos = 0
-    private var visPcmBuffer = FloatArray(visRingBufferLen)
-    private var visTempArray = FloatArray(fftSize)
-    private var nativeFftMagnitudes = FloatArray(halfFftSize)
-    private var visDownsampled = FloatArray(32)
-    private var lastVisProcessTimeNs = 0L
-    private val minVisIntervalNs = 8_000_000L // ~125 FPS throttle for responsive high refresh rate screens
     private var directInputBuffer = EMPTY_BUFFER
     private var currentSampleRate: Int = 44100
     private var bypassFadeInTotal: Int = 0
@@ -348,11 +349,9 @@ class EqualizerAudioProcessor : AudioProcessor {
             nativeFftHandle = initNativeFft(fftSize)
         }
 
-        visTempArray = FloatArray(fftSize)
-        visRingBuffer = FloatArray(visRingBufferLen)
-        visPcmBuffer = FloatArray(visRingBufferLen)
-        nativeFftMagnitudes = FloatArray(halfFftSize)
-
+        visWritePos = 0
+        nextSpectrum = 0
+        visTempArray.fill(0f)
         restoreBands()
     }
 
@@ -364,7 +363,9 @@ class EqualizerAudioProcessor : AudioProcessor {
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
         val rem = inputBuffer.remaining()
+        blockStart = visualFrames
         processChunk(inputBuffer, rem)
+        visualFrames += outputBuffer.remaining() / inputAudioFormat.bytesPerFrame
         if (inputBuffer.hasRemaining()) {
             inputBuffer.position(inputBuffer.limit())
         }
@@ -406,6 +407,9 @@ class EqualizerAudioProcessor : AudioProcessor {
             }
 
             // Process PCM directly in Native C
+            if (visualizationAudioActive && visPcmBuffer.size < framesCount) {
+                visPcmBuffer = FloatArray(framesCount)
+            }
             visBuffer = if (visualizationAudioActive) visPcmBuffer else null
             val directInput = if (!data.isDirect) {
                 if (directInputBuffer.capacity() < length) {
@@ -417,8 +421,6 @@ class EqualizerAudioProcessor : AudioProcessor {
                 data.position(pos)
                 directInputBuffer.flip()
                 directInputBuffer
-            } else if (data.position() != 0) {
-                data.slice().order(ByteOrder.nativeOrder())
             } else {
                 data
             }
@@ -426,6 +428,7 @@ class EqualizerAudioProcessor : AudioProcessor {
                 processPcmDirectNative(
                     nativeEqualizerHandle,
                     directInput,
+                    directInput.position(),
                     resultBuffer,
                     framesCount,
                     channelCount,
@@ -493,25 +496,22 @@ class EqualizerAudioProcessor : AudioProcessor {
     }
 
     private fun processVisualization(samples: FloatArray, count: Int) {
-        for (i in 0 until count) {
-            visRingBuffer[visWritePos] = samples[i]
-            visWritePos = (visWritePos + 1) and (visRingBufferLen - 1)
+        if (nativeFftHandle == 0L) return
+        val hop = maxOf(fftSize, currentSampleRate / 25)
+        if (nextSpectrum <= blockStart) {
+            visWritePos = 0
+            nextSpectrum = blockStart + fftSize
         }
-
-        val nowNs = System.nanoTime()
-        if (nowNs - lastVisProcessTimeNs < minVisIntervalNs) {
-            return
-        }
-        lastVisProcessTimeNs = nowNs
-
-        var readPos = (visWritePos - fftSize)
-        if (readPos < 0) readPos += visRingBufferLen
-        for (i in 0 until fftSize) {
-            visTempArray[i] = visRingBuffer[readPos]
-            readPos = (readPos + 1) and (visRingBufferLen - 1)
-        }
-
-        if (nativeFftHandle != 0L) {
+        var offset = 0
+        while (offset < count) {
+            val until = (nextSpectrum - blockStart).toInt()
+            val start = maxOf(offset, until - fftSize)
+            if (start >= count) break
+            offset = minOf(until, count)
+            samples.copyInto(visTempArray, visWritePos, start, offset)
+            visWritePos += offset - start
+            if (offset < until) break
+            visWritePos = 0
             processFftAndDownsampleNative(
                 nativeFftHandle,
                 visTempArray,
@@ -524,7 +524,8 @@ class EqualizerAudioProcessor : AudioProcessor {
                 tiltFactor = 1.2f, // Equal-loudness acoustic compensation across spectrum
                 sampleRate = currentSampleRate
             )
-            AudioDataRepository.postVisualizationData(visDownsampled)
+            AudioDataRepository.enqueue(nextSpectrum - fftSize / 2, visDownsampled)
+            nextSpectrum += hop
         }
     }
 
@@ -549,6 +550,8 @@ class EqualizerAudioProcessor : AudioProcessor {
             val changed = pendingFormat?.let { it != inputAudioFormat } ?: false
             if (changed) activateFormat(checkNotNull(pendingFormat))
             pendingFormat = null
+            nextSpectrum = 0
+            visWritePos = 0
             resetMeter()
             val isNaturalGaplessTransition = !changed && gaplessMode && inputEnded && !trackEffectMode
             tailReady = false
@@ -582,6 +585,7 @@ class EqualizerAudioProcessor : AudioProcessor {
             )
             tailBuffer.limit(frames * inputAudioFormat.bytesPerFrame)
             tailReady = frames > 0
+            visualFrames += frames
         }
     }
 
@@ -634,6 +638,7 @@ class EqualizerAudioProcessor : AudioProcessor {
     fun setVisualizationAudioActive(active: Boolean) {
         Log.d("VisDebug", "setVisualizationAudioActive: active=$active (was $visualizationAudioActive)")
         visualizationAudioActive = active
+        if (!active) AudioDataRepository.clearVisualizationData()
     }
 
     fun setEqualizerType(type: Int) {

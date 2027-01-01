@@ -12,11 +12,18 @@ import androidx.media3.exoplayer.audio.AudioSink
 @UnstableApi
 internal class InteractiveOutput(private val manager: AudioManager) {
     private var conservative = false
+    private var fallback: AudioTrack? = null
 
     fun checkUnderruns(track: AudioTrack?) {
-        if (track == null || conservative) return
+        if (track == null) return
         try {
-            if (track.state == AudioTrack.STATE_INITIALIZED && track.underrunCount > 0) conservative = true
+            if (track.state != AudioTrack.STATE_INITIALIZED) return
+            if (track.underrunCount > 0) conservative = true
+            else if (track === fallback && track.playbackHeadPosition >= track.sampleRate * 30) {
+                // Only re-enable custom sizing on a future track after stable playback.
+                conservative = false
+                fallback = null
+            }
         } catch (_: IllegalStateException) {
             // Media3 releases the previous output asynchronously.
         }
@@ -38,15 +45,20 @@ internal class InteractiveOutput(private val manager: AudioManager) {
         return 2.4
     }
 
-    fun configure(track: AudioTrack, config: AudioSink.AudioTrackConfig, direct: Boolean) {
-        if (Build.VERSION.SDK_INT < 31 || conservative || !interactivePcm(config, direct) || !localRoute()) return
-        // Leave queue depth to Media3 and the device. Only tune the initial
-        // start threshold on local stereo routes, never during playback.
+    fun configure(track: AudioTrack, config: AudioSink.AudioTrackConfig, direct: Boolean): Boolean {
+        fallback = null
+        if (Build.VERSION.SDK_INT < 31 || !interactivePcm(config, direct) || !localRoute()) return false
+        if (conservative) {
+            fallback = track
+            return false
+        }
         try {
             val threshold = localStartFrames(track.startThresholdInFrames, track.sampleRate)
             if (threshold > 0) track.setStartThresholdInFrames(threshold)
+            return true
         } catch (_: RuntimeException) {
             conservative = true
+            return false
         }
     }
 }

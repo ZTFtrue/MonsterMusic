@@ -98,7 +98,7 @@ Java_com_ztftrue_music_effects_EqualizerAudioProcessor_hasPendingGainNative(
 JNIEXPORT jint JNICALL
 Java_com_ztftrue_music_effects_EqualizerAudioProcessor_processPcmDirectNative(
         JNIEnv *env, jobject thiz, jlong handle,
-        jobject input_buffer, jobject output_buffer,
+        jobject input_buffer, jint input_offset, jobject output_buffer,
         jint frames_count, jint channel_count, jint encoding,
         jboolean eq_active, jboolean echo_active, jint fade_position,
         jfloatArray vis_array) {
@@ -113,6 +113,14 @@ Java_com_ztftrue_music_effects_EqualizerAudioProcessor_processPcmDirectNative(
 
     if (!in_ptr || !out_ptr) {
         return 0;
+    }
+
+    // Kotlin supplies a byte position within the direct PCM buffer.
+    if (input_offset < 0 || channel_count <= 0 || channel_count > 32) return 0;
+    if (input_offset != 0) {
+        jlong bytes = (jlong)frames_count * channel_count * (encoding == 1 ? 4 : 2);
+        if (bytes + input_offset > (*env)->GetDirectBufferCapacity(env, input_buffer)) return 0;
+        in_ptr = (unsigned char*)in_ptr + input_offset;
     }
 
     float* vis_ptr = NULL;
