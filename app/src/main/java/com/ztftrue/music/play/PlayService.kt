@@ -85,6 +85,7 @@ class PlayService : MediaLibraryService() {
         outputGeneration++
         interaction.update()
         output.routedDevice?.let { device ->
+            headsetCallback?.routedTo(device)
             Studio.route(this, actual = device)
             usbDacManager.onActualRoute(device)
         }
@@ -440,14 +441,11 @@ class PlayService : MediaLibraryService() {
     }
 
     private fun setupSystemServices() {
-        if (SharedPreferencesUtils.getAutoPlayEnable(this)) {
-            headsetCallback = HeadsetConnectionCallback(mediaSession?.player, this)
-            audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-            audioManager.registerAudioDeviceCallback(
-                headsetCallback,
-                Handler(Looper.getMainLooper())
-            )
-        }
+        // Disconnect protection must also work when connect-to-play is disabled.
+        headsetCallback = HeadsetConnectionCallback(exoPlayer, this)
+        audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        audioManager.registerAudioDeviceCallback(headsetCallback, Handler(Looper.getMainLooper()))
+        headsetCallback?.routedTo(currentOutput?.routedDevice)
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this))
 
         // Widget 状态初始化
@@ -502,7 +500,10 @@ class PlayService : MediaLibraryService() {
                             AudioDataRepository.attach(track, effectManager.equalizerAudioProcessor.blockStart)
                             currentOutput = track
                             serviceScope.launch {
-                                if (currentOutput === track) interaction.attach(track.takeIf { eligible }, unavailable = !eligible)
+                                if (currentOutput === track) {
+                                    headsetCallback?.routedTo(track.routedDevice)
+                                    interaction.attach(track.takeIf { eligible }, unavailable = !eligible)
+                                }
                             }
                             track.addOnRoutingChangedListener(routeListener,Handler(Looper.getMainLooper()))
                         }
@@ -748,6 +749,7 @@ class PlayService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) headsetCallback?.routedTo(currentOutput?.routedDevice)
             interaction.playbackChanged(isPlaying)
             if (!isPlaying) {
                 resumeCheck?.cancel()
