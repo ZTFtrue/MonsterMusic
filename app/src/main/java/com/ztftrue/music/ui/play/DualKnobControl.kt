@@ -240,6 +240,33 @@ fun HorizontalEdgeKnob(
             },
         contentAlignment = Alignment.Center
     ) {
+        val cylindricalShading = remember {
+            Brush.verticalGradient(
+                0.0f to Color(0xFF0C0C0E),
+                0.20f to Color(0xFF1C1C20),
+                0.5f to Color(0xFF2C2C32),
+                0.80f to Color(0xFF1C1C20),
+                1.0f to Color(0xFF0C0C0E)
+            )
+        }
+        val ribHighlightBrush = remember {
+            Brush.verticalGradient(
+                0.0f to Color.Transparent,
+                0.2f to Color(0xFF70727A).copy(alpha = 0.4f),
+                0.5f to Color(0xFFB0B2BC).copy(alpha = 0.85f),
+                0.8f to Color(0xFF70727A).copy(alpha = 0.4f),
+                1.0f to Color.Transparent
+            )
+        }
+        val ribShadowBrush = remember {
+            Brush.verticalGradient(
+                0.0f to Color.Transparent,
+                0.2f to Color(0xFF050508).copy(alpha = 0.5f),
+                0.5f to Color(0xFF08080C).copy(alpha = 0.85f),
+                0.8f to Color(0xFF050508).copy(alpha = 0.5f),
+                1.0f to Color.Transparent
+            )
+        }
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -253,13 +280,6 @@ fun HorizontalEdgeKnob(
             )
 
             // 2. Vertical cylindrical shading across the height (simulating horizontal cylinder)
-            val cylindricalShading = Brush.verticalGradient(
-                0.0f to Color(0xFF0C0C0E),
-                0.20f to Color(0xFF1C1C20),
-                0.5f to Color(0xFF2C2C32),
-                0.80f to Color(0xFF1C1C20),
-                1.0f to Color(0xFF0C0C0E)
-            )
             drawRoundRect(
                 brush = cylindricalShading,
                 size = size,
@@ -280,33 +300,21 @@ fun HorizontalEdgeKnob(
 
                     if (edgeAlpha > 0.05f) {
                         // Highlight vertical line (left of rib)
-                        val ribHighlightBrush = Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.2f to Color(0xFF70727A).copy(alpha = 0.4f * edgeAlpha),
-                            0.5f to Color(0xFFB0B2BC).copy(alpha = 0.85f * edgeAlpha),
-                            0.8f to Color(0xFF70727A).copy(alpha = 0.4f * edgeAlpha),
-                            1.0f to Color.Transparent
-                        )
                         drawLine(
                             brush = ribHighlightBrush,
                             start = Offset(x, ribPaddingV),
                             end = Offset(x, h - ribPaddingV),
-                            strokeWidth = 1.2.dp.toPx()
+                            strokeWidth = 1.2.dp.toPx(),
+                            alpha = edgeAlpha
                         )
 
                         // Shadow vertical line (right of rib)
-                        val ribShadowBrush = Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.2f to Color(0xFF050508).copy(alpha = 0.5f * edgeAlpha),
-                            0.5f to Color(0xFF08080C).copy(alpha = 0.85f * edgeAlpha),
-                            0.8f to Color(0xFF050508).copy(alpha = 0.5f * edgeAlpha),
-                            1.0f to Color.Transparent
-                        )
                         drawLine(
                             brush = ribShadowBrush,
                             start = Offset(x + 1.2.dp.toPx(), ribPaddingV),
                             end = Offset(x + 1.2.dp.toPx(), h - ribPaddingV),
-                            strokeWidth = 1.dp.toPx()
+                            strokeWidth = 1.dp.toPx(),
+                            alpha = edgeAlpha
                         )
                     }
                 }

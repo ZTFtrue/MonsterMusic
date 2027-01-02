@@ -211,7 +211,7 @@ fun ArtistsGridView(
                     .background(MaterialTheme.colorScheme.background)
                     .fillMaxWidth()
             ) {
-                items(artistLists.size) { index ->
+                items(artistLists.size, key = { artistLists[it].id }) { index ->
                     val item = artistLists[index]
                     Box(
                         modifier = Modifier
@@ -248,7 +248,7 @@ fun ArtistsGridView(
                     state = listState,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(artistLists.size) { index ->
+                    items(artistLists.size, key = { artistLists[it].id }) { index ->
                         val item = artistLists[index]
                         Box(modifier = Modifier.padding(5.dp)) {
                             ArtistItemView(

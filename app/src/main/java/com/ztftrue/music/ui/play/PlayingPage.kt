@@ -1666,59 +1666,7 @@ fun PlayingPage(
                                         .asPaddingValues().calculateBottomPadding())
                                 )
                         ) {
-                            if ((musicViewModel.currentPlay.value?.duration ?: 0) > 0) {
-                                CustomSlider(
-                                    modifier = Modifier
-                                        .semantics { contentDescription = "Slider" }
-                                        .motionEventSpy {
-                                            when (it.action) {
-                                                MotionEvent.ACTION_DOWN -> {
-                                                    musicViewModel.sliderTouching = true
-                                                }
-
-                                                MotionEvent.ACTION_MOVE -> {
-                                                }
-
-                                                MotionEvent.ACTION_UP -> {
-                                                }
-                                            }
-                                        },
-                                    value = musicViewModel.sliderPosition.floatValue,
-                                    onValueChange = {
-                                        musicViewModel.sliderPosition.floatValue =
-                                            it.roundToLong().toFloat()
-                                    },
-                                    valueRange = 0f..(musicViewModel.currentPlay.value?.duration?.toFloat()
-                                        ?: 0f),
-                                    steps = 100,
-                                    onValueChangeFinished = {
-                                        musicViewModel.browser?.seekTo(musicViewModel.sliderPosition.floatValue.toLong())
-                                        musicViewModel.sliderTouching = false
-                                    },
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = Utils.formatTime(musicViewModel.sliderPosition.floatValue.toLong()),
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    )
-                                    Text(
-                                        text = Utils.formatTime(
-                                            musicViewModel.currentPlay.value?.duration ?: 0
-                                        ),
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    )
-                                }
-                            } else {
-                                if (musicViewModel.currentPlay.value != null) {
-                                    Text(
-                                        text = stringResource(R.string.get_duration_failed),
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    )
-                                }
-                            }
+                            PlayingSeekBar(musicViewModel)
                             ConstraintLayout(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1904,5 +1852,52 @@ fun PlayingPage(
     )
     }
 
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@UnstableApi
+@Composable
+private fun PlayingSeekBar(musicViewModel: MusicViewModel) {
+    val currentPlay = musicViewModel.currentPlay.value
+    val duration = currentPlay?.duration ?: 0L
+    if (duration > 0L) {
+        CustomSlider(
+            modifier = Modifier
+                .semantics { contentDescription = "Slider" }
+                .motionEventSpy {
+                    if (it.action == MotionEvent.ACTION_DOWN) {
+                        musicViewModel.sliderTouching = true
+                    }
+                },
+            value = musicViewModel.sliderPosition.floatValue,
+            onValueChange = {
+                musicViewModel.sliderPosition.floatValue = it.roundToLong().toFloat()
+            },
+            valueRange = 0f..duration.toFloat(),
+            steps = 100,
+            onValueChangeFinished = {
+                musicViewModel.browser?.seekTo(musicViewModel.sliderPosition.floatValue.toLong())
+                musicViewModel.sliderTouching = false
+            },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = Utils.formatTime(musicViewModel.sliderPosition.floatValue.toLong()),
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = Utils.formatTime(duration),
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+    } else if (currentPlay != null) {
+        Text(
+            text = stringResource(R.string.get_duration_failed),
+            color = MaterialTheme.colorScheme.onBackground
+        )
+    }
 }
 

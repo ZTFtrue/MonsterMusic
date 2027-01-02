@@ -627,7 +627,7 @@ fun AddMusicToPlayListDialog(
                                 strokeWidth = 1.dp.toPx()
                             )
                         }) {
-                    items(playList.size) { index ->
+                    items(playList.size, key = { playList[it].id }) { index ->
                         val item = playList[index]
                         Row(
                             Modifier

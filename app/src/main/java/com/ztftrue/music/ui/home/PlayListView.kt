@@ -129,7 +129,7 @@ fun PlayListView(
     LazyColumn(
         state = listState, modifier = modifier.fillMaxSize()
     ) {
-        items(playList.size) { index ->
+        items(playList.size, key = { playList[it].id }) { index ->
             val item = playList[index]
             PlayListItemView(
                 item,

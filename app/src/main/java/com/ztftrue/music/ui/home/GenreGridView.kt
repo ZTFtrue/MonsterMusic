@@ -151,7 +151,7 @@ fun GenreGridView(
                     .background(MaterialTheme.colorScheme.background)
                     .fillMaxSize()
             ) {
-                items(genreList.size) { index ->
+                items(genreList.size, key = { genreList[it].id }) { index ->
                     val item = genreList[index]
                     Box(
                         modifier = Modifier
@@ -179,7 +179,7 @@ fun GenreGridView(
                     .background(MaterialTheme.colorScheme.background)
                     .fillMaxSize()
             ) {
-                items(genreList.size) { index ->
+                items(genreList.size, key = { genreList[it].id }) { index ->
                     val item = genreList[index]
                     Box(modifier = Modifier.padding(5.dp)) {
                         GenreItemView(

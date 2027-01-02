@@ -119,6 +119,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 
 const val Lyrics = "lyrics"
+private val LYRIC_PUNCTUATION_REGEX = Regex("[\\p{P}\\p{S}]")
 
 private data class WordInfo(
     val word: String,
@@ -580,9 +581,8 @@ fun LyricsView(
                                 currentOffset = end
                                 if (index < tex.size - 1) {
                                     val nextText = tex[index + 1]
-                                    val punctuationRegex = Regex("[\\p{P}\\p{S}]")
                                     val currentIsCjk = isCjkLike(text)
-                                    val nextIsPunctuation = punctuationRegex.matches(nextText)
+                                    val nextIsPunctuation = LYRIC_PUNCTUATION_REGEX.matches(nextText)
                                     if (!nextIsPunctuation && !currentIsCjk) {
                                         currentOffset += 1
                                     }
@@ -607,9 +607,8 @@ fun LyricsView(
                                     }
                                     if (index < tex.size - 1) {
                                         val nextText = tex[index + 1]
-                                        val punctuationRegex = Regex("[\\p{P}\\p{S}]")
                                         val currentIsCjk = isCjkLike(text)
-                                        val nextIsPunctuation = punctuationRegex.matches(nextText)
+                                        val nextIsPunctuation = LYRIC_PUNCTUATION_REGEX.matches(nextText)
                                         if (!nextIsPunctuation && !currentIsCjk) {
                                             append(" ")
                                         }

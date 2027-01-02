@@ -1,6 +1,7 @@
 package com.ztftrue.music.ui.public
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,6 +34,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
@@ -73,7 +75,8 @@ fun Bottom(musicViewModel: MusicViewModel, navController: SnapshotStateList<Any>
 
     if (currentMusic == null) return
     val durationMs = (currentMusic?.duration ?: 0L).coerceAtLeast(1L)
-    val progress = (musicViewModel.sliderPosition.floatValue / durationMs.toFloat()).coerceIn(0f, 1f)
+    val trackBgColor = MaterialTheme.colorScheme.surfaceVariant
+    val trackActiveColor = MaterialTheme.colorScheme.primary
     Surface(
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -89,18 +92,19 @@ fun Bottom(musicViewModel: MusicViewModel, navController: SnapshotStateList<Any>
                 .fillMaxWidth()
                 .navigationBarsPadding()
         ) {
-            Box(
+            Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .height(2.dp)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
+                val progress = (musicViewModel.sliderPosition.floatValue / durationMs.toFloat()).coerceIn(0f, 1f)
+                drawRect(color = trackBgColor)
+                if (progress > 0f) {
+                    drawRect(
+                        color = trackActiveColor,
+                        size = Size(width = size.width * progress, height = size.height)
+                    )
+                }
             }
             Row(
                 modifier = Modifier

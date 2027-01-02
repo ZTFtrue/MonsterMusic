@@ -359,6 +359,9 @@ internal fun StudioPanel(
                         Brush.verticalGradient(listOf(line.copy(alpha = 0.22f), Color.Transparent))
                     }
                     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
+                    val strokePath = remember { Path() }
+                    val fillPath = remember { Path() }
+                    val gridFreqs = remember { floatArrayOf(50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f) }
                     Canvas(
                         Modifier
                             .fillMaxWidth()
@@ -385,7 +388,6 @@ internal fun StudioPanel(
                         val h = size.height
                         fun y(db: Float) = (span - db.coerceIn(-span, span)) * h / (2 * span)
                         // Logarithmic frequency vertical grid
-                        val gridFreqs = listOf(50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f)
                         for (gf in gridFreqs) {
                             val gx = w * log10(gf / 20f) / 3f
                             drawLine(grid, Offset(gx, 0f), Offset(gx, h), pathEffect = dashEffect)
@@ -398,8 +400,8 @@ internal fun StudioPanel(
                         }
                         drawLine(zeroGrid, Offset(0f, h / 2), Offset(w, h / 2), strokeWidth = 1.5f)
                         if (curve != null) {
-                            val strokePath = Path()
-                            val fillPath = Path()
+                            strokePath.reset()
+                            fillPath.reset()
                             val y0 = y(curve[0])
                             strokePath.moveTo(0f, y0)
                             fillPath.moveTo(0f, h / 2)
