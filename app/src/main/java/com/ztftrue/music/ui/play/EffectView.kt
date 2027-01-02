@@ -56,7 +56,6 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun EffectView(musicViewModel: MusicViewModel) {
     val listState = rememberLazyListState()
@@ -206,7 +205,6 @@ fun EffectView(musicViewModel: MusicViewModel) {
             .fillMaxWidth()
             .fillMaxHeight()
     ) {
-        AudioPreviewSwitch(musicViewModel.bitPerfectUsbEnable.value && musicViewModel.connectedDacName.value != null)
         Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(

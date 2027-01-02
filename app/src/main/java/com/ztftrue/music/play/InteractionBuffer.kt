@@ -33,6 +33,7 @@ internal fun Modifier.prepareAudioEdit() = pointerInput(Unit) {
 @Composable
 internal fun MonitorAudioEdits() {
     LifecycleResumeEffect(Unit) {
+        lowLatencyEditor.value = true
         activeEditors.value++
         onPauseOrDispose {
             activeEditors.value--

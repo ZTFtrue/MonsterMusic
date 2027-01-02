@@ -5,7 +5,7 @@ All notable changes to MonsterMusic are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [0.1.88] - Unreleased
-- Added a session-only low-latency preview switch and output status to Equalizer, Effects and Studio.
+- Preview latency adjusts automatically while editing Equalizer, Effects or Studio settings.
 - Reduced the time it takes to hear adjustments during resampling and crossfade.
 - Adjusted buffering for playback speed and output changes. Playback now returns to shorter buffers after a stable period following an isolated underrun.
 
