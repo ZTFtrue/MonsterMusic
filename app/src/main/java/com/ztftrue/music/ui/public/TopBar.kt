@@ -30,9 +30,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Checkbox
@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -86,6 +88,7 @@ import kotlin.math.roundToLong
 fun TopBar(
     navController: SnapshotStateList<Any>,
     musicViewModel: MusicViewModel,
+    containerColor: Color = Color.Unspecified,
     content: @Composable RowScope.() -> Unit
 ) {
     var showDialog by remember { mutableStateOf(false) }
@@ -194,6 +197,11 @@ fun TopBar(
     val containerWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
 
     TopAppBar(
+        colors = if (containerColor != Color.Unspecified) {
+            TopAppBarDefaults.topAppBarColors(containerColor = containerColor)
+        } else {
+            TopAppBarDefaults.topAppBarColors()
+        },
         navigationIcon = {
             BackButton(navController)
         },
@@ -276,7 +284,7 @@ fun TopBar(
                         navController.add(Router.SearchPage)
                     }) {
                     Icon(
-                        Icons.Filled.Search,
+                        Icons.Outlined.Search,
                         modifier = Modifier.size(30.dp),
                         contentDescription = searchDescription,
                         tint = MaterialTheme.colorScheme.onBackground

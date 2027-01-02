@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -91,18 +92,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -126,6 +131,12 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.SessionResult
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.crossfade
+import coil3.toBitmap
+import androidx.palette.graphics.Palette
 import com.google.common.util.concurrent.ListenableFuture
 import com.ztftrue.music.MusicViewModel
 import com.ztftrue.music.R
@@ -1375,8 +1386,62 @@ fun PlayingPage(
 
     }
 
-    Scaffold(
-        topBar = {
+    val currentCoverModel by musicViewModel.currentMusicCover
+    val fallbackTint = MaterialTheme.colorScheme.primary
+    var coverAmbientTint by remember { mutableStateOf(fallbackTint) }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        key(musicViewModel.currentPlay.value) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(currentCoverModel.asModel())
+                    .allowHardware(false)
+                    .crossfade(true)
+                    .size(128, 128)
+                    .listener(
+                        onSuccess = { _, result ->
+                            val bmp = result.image.toBitmap()
+                            Palette.from(bmp).generate { palette ->
+                                val swatch = palette?.vibrantSwatch
+                                    ?: palette?.mutedSwatch
+                                    ?: palette?.dominantSwatch
+                                if (swatch != null) {
+                                    coverAmbientTint = Color(swatch.rgb)
+                                } else {
+                                    coverAmbientTint = fallbackTint
+                                }
+                            }
+                        }
+                    )
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = 0.45f,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(56.dp)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.56f),
+                            coverAmbientTint.copy(alpha = 0.14f),
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.90f)
+                        )
+                    )
+                )
+        )
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1388,7 +1453,7 @@ fun PlayingPage(
                     }
             ) {
                 key(Unit, pagerTabState.currentPage) {
-                    TopBar(navController, musicViewModel, content = {
+                    TopBar(navController, musicViewModel, containerColor = Color.Transparent, content = {
                         val currentTabId = playViewTab.getOrNull(pagerTabState.currentPage)?.id
                         if (currentTabId == CoverID) {
                             IconButton(
@@ -1474,15 +1539,20 @@ fun PlayingPage(
                     val currentTab = pagerTabState.currentPage.coerceIn(0, (playViewTab.size - 1).coerceAtLeast(0))
                     SecondaryScrollableTabRow(
                         selectedTabIndex = currentTab,
-                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
                         divider = {},
                         indicator = {
                             TabRowDefaults.SecondaryIndicator(
                                 Modifier
+                                    .tabIndicatorOffset(currentTab)
+                                    .padding(horizontal = 14.dp)
                                     .height(3.0.dp)
-                                    .tabIndicatorOffset(currentTab),
+                                    .clip(RoundedCornerShape(50)),
                                 height = 3.0.dp,
-                                color = MaterialTheme.colorScheme.onBackground
+                                color = MaterialTheme.colorScheme.primary
                             )
                         },
                     ) {
@@ -1580,12 +1650,21 @@ fun PlayingPage(
                     actions = {
                         Column(
                             modifier = Modifier
-                                .padding(10.dp)
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+                                            MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+                                        )
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .height(
-                                    (150.dp + WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                                    (140.dp + WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                                         .asPaddingValues().calculateBottomPadding())
                                 )
-                                .background(MaterialTheme.colorScheme.surface)
                         ) {
                             if ((musicViewModel.currentPlay.value?.duration ?: 0) > 0) {
                                 CustomSlider(
@@ -1716,16 +1795,10 @@ fun PlayingPage(
                                             .padding(10.dp),
                                         colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onBackground)
                                     )
-                                    Image(
-                                        painter = painterResource(
-                                            if (musicViewModel.playStatus.value) {
-                                                R.drawable.pause
-                                            } else {
-                                                R.drawable.play
-                                            }
-                                        ),
-                                        contentDescription = "Pause",
+                                    Box(
                                         modifier = Modifier
+                                            .size(60.dp)
+                                            .clip(CircleShape)
                                             .clickable {
                                                 val pbState =
                                                     musicViewModel.browser?.isPlaying ?: false
@@ -1734,12 +1807,22 @@ fun PlayingPage(
                                                 } else {
                                                     musicViewModel.browser?.play()
                                                 }
-                                            }
-                                            .width(60.dp)
-                                            .height(60.dp)
-                                            .padding(5.dp),
-                                        colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onBackground)
-                                    )
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            painter = painterResource(
+                                                if (musicViewModel.playStatus.value) {
+                                                    R.drawable.pause
+                                                } else {
+                                                    R.drawable.play
+                                                }
+                                            ),
+                                            contentDescription = "Pause",
+                                            modifier = Modifier.size(54.dp),
+                                            colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onBackground)
+                                        )
+                                    }
                                     Image(
                                         painter = painterResource(R.drawable.play_next_song),
                                         contentDescription = "Play next song",
@@ -1819,6 +1902,7 @@ fun PlayingPage(
 
             }
     )
+    }
 
 }
 

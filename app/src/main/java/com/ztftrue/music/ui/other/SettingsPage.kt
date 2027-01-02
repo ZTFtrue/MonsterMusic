@@ -15,6 +15,7 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +23,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -297,6 +300,7 @@ fun SettingsPage(
         floatingActionButton = {},
         content = {
             LazyColumn(
+                contentPadding = PaddingValues(bottom = 24.dp),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(it)
@@ -304,8 +308,7 @@ fun SettingsPage(
                 // Section 1: Appearance & Interface
                 item {
                     SettingsCategoryHeader(stringResource(R.string.settings_category_appearance))
-                }
-                item {
+                    SettingsSectionCard {
                     var selectedIndex by remember { musicViewModel.themeSelected }
                     val offset = remember { mutableIntStateOf(0) }
                     val selectedText = if (selectedIndex >= 0) {
@@ -363,8 +366,6 @@ fun SettingsPage(
                             }
                         }
                     )
-                }
-                item {
                     SettingsItem(
                         title = stringResource(R.string.set_language),
                         onClick = {
@@ -387,26 +388,18 @@ fun SettingsPage(
                             }
                         }
                     )
-                }
-                item {
                     SettingsItem(
                         title = stringResource(R.string.manage_tab_items),
                         onClick = { showDialog = true }
                     )
-                }
-                item {
                     SettingsItem(
                         title = stringResource(R.string.set_list_indicator),
                         onClick = { showSetListIndicatorDialog = true }
                     )
-                }
-                item {
                     SettingsItem(
                         title = stringResource(R.string.settings_set_widget_background),
                         onClick = { showSetWidgetDialog = true }
                     )
-                }
-                item {
                     val isCustom = musicViewModel.customMusicCover.value !is Int
                     SettingsItem(
                         title = stringResource(R.string.replace_cover_the_rose),
@@ -432,13 +425,13 @@ fun SettingsPage(
                             )
                         }
                     )
+                    }
                 }
 
                 // Section 2: Library & Scanning
                 item {
                     SettingsCategoryHeader(stringResource(R.string.settings_category_library))
-                }
-                item {
+                    SettingsSectionCard {
                     val isWhitelist =
                         musicViewModel.scanMode.intValue == SharedPreferencesUtils.SCAN_MODE_WHITELIST
                     SettingsItem(
@@ -448,11 +441,9 @@ fun SettingsPage(
                         ),
                         onClick = { showScanModeDialog = true }
                     )
-                }
-                item {
-                    val isWhitelist =
+                    val isWhitelistFolders =
                         musicViewModel.scanMode.intValue == SharedPreferencesUtils.SCAN_MODE_WHITELIST
-                    val folderSubtitle = if (isWhitelist) {
+                    val folderSubtitle = if (isWhitelistFolders) {
                         if (musicViewModel.whitelistFolders.isEmpty()) stringResource(R.string.no_folders_added)
                         else stringResource(
                             R.string.whitelist_mode_summary,
@@ -467,14 +458,12 @@ fun SettingsPage(
                     }
                     SettingsItem(
                         title = stringResource(
-                            if (isWhitelist) R.string.manage_whitelist_folders
+                            if (isWhitelistFolders) R.string.manage_whitelist_folders
                             else R.string.manage_blacklist_folders
                         ),
                         subtitle = folderSubtitle,
                         onClick = { showManageFilterFoldersDialog = true }
                     )
-                }
-                item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -549,8 +538,6 @@ fun SettingsPage(
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f),
                         thickness = 0.5.dp
                     )
-                }
-                item {
                     SettingsSwitchItem(
                         title = stringResource(R.string.merge_same_album),
                         subtitle = stringResource(R.string.merge_same_album_desc),
@@ -560,14 +547,10 @@ fun SettingsPage(
                             musicViewModel.setMergeAlbum(context, value)
                         }
                     )
-                }
-                item {
                     SettingsItem(
                         title = stringResource(R.string.clear_album_cover_cache),
                         onClick = { showClearAlbumCache = true }
                     )
-                }
-                item {
                     var playlistStorageMode by remember {
                         mutableIntStateOf(SharedPreferencesUtils.getPlaylistStorageMode(context))
                     }
@@ -609,19 +592,17 @@ fun SettingsPage(
                             }
                         }
                     )
+                    }
                 }
 
                 // Section 3: Playback & Audio
                 item {
                     SettingsCategoryHeader(stringResource(R.string.settings_category_playback))
-                }
-                item {
+                    SettingsSectionCard {
                     SettingsItem(
                         title = stringResource(R.string.settings_set_auto_play),
                         onClick = { showAutoPlaySetDialog = true }
                     )
-                }
-                item {
                     SettingsSwitchItem(
                         title = stringResource(R.string.auto_switch_current_track_to_top_when_random),
                         checked = autoToTopRandom,
@@ -630,8 +611,6 @@ fun SettingsPage(
                             SharedPreferencesUtils.setAutoToTopRandom(context, value)
                         }
                     )
-                }
-                item {
                     SettingsSwitchItem(
                         title = stringResource(R.string.track_sound_effect_enable),
                         subtitle = stringResource(R.string.track_sound_effect_enable_desc),
@@ -640,8 +619,6 @@ fun SettingsPage(
                             musicViewModel.setTrackEffectEnabled(context, value)
                         }
                     )
-                }
-                item {
                     SettingsSwitchItem(
                         title = stringResource(R.string.gapless_playback),
                         subtitle = stringResource(R.string.gapless_playback_desc),
@@ -650,8 +627,6 @@ fun SettingsPage(
                             musicViewModel.setGaplessPlayback(context, value)
                         }
                     )
-                }
-                item {
                     val rgMode = musicViewModel.replayGainMode.intValue
                     val rgPreamp = musicViewModel.replayGainPreampDb.floatValue
                     val rgModeLabel = when (rgMode) {
@@ -669,8 +644,6 @@ fun SettingsPage(
                         subtitle = rgSubtitle,
                         onClick = { showReplayGainDialog = true }
                     )
-                }
-                item {
                     val currentMode = musicViewModel.decoderMode.intValue
                     val modeText = when (currentMode) {
                         DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER -> stringResource(R.string.decoder_mode_software)
@@ -682,8 +655,6 @@ fun SettingsPage(
                         subtitle = modeText,
                         onClick = { openDecoderDialog.value = true }
                     )
-                }
-                item {
                     val sfPath = musicViewModel.soundFontPath.value
                     val sfName = sfPath?.substringAfterLast('/')
                         ?: stringResource(R.string.midi_soundfont_default)
@@ -692,8 +663,6 @@ fun SettingsPage(
                         subtitle = "$sfName\n${stringResource(R.string.midi_soundfont_desc)}",
                         onClick = { showSoundFontDialog = true }
                     )
-                }
-                item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -793,9 +762,7 @@ fun SettingsPage(
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f),
                         thickness = 0.5.dp
                     )
-                }
                 if (BuildConfig.SUPPORT_VIDEO) {
-                    item {
                         SettingsSwitchItem(
                             title = stringResource(R.string.video_support_enable),
                             subtitle = stringResource(R.string.video_support_enable_desc),
@@ -820,14 +787,14 @@ fun SettingsPage(
                                 }
                             }
                         )
+                }
                     }
                 }
 
                 // Section 4: Lyrics
                 item {
                     SettingsCategoryHeader(stringResource(R.string.settings_category_lyrics))
-                }
-                item {
+                    SettingsSectionCard {
                     SettingsSwitchItem(
                         title = stringResource(R.string.prefer_embedded_lyrics),
                         checked = preferEmbedded,
@@ -839,27 +806,43 @@ fun SettingsPage(
                             ).edit { putBoolean(FIRST_EMBEDDED_LYRICS, value) }
                         }
                     )
-                }
-                item {
                     SettingsItem(
                         title = stringResource(R.string.manage_lyrics_folders),
                         onClick = { showLyricsFolderDialog = true }
                     )
+                    }
                 }
 
                 // Section 5: About
                 item {
                     SettingsCategoryHeader(stringResource(R.string.settings_category_about))
-                }
-                item {
+                    SettingsSectionCard {
                     SettingsItem(
                         title = stringResource(R.string.about),
                         onClick = { showAboutDialog = true }
                     )
+                    }
                 }
             }
         }
     )
+}
+
+@Composable
+fun SettingsSectionCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            0.5.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
 }
 
 @Composable
@@ -871,7 +854,7 @@ fun SettingsCategoryHeader(title: String) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 6.dp)
     )
 }
 

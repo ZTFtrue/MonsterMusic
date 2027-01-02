@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.palette.graphics.Palette
@@ -135,53 +136,90 @@ fun MusicPitchTheme(
 
             val dominantColor =
                 palette.dominantSwatch?.rgb ?: defaultColorScheme.background.toArgb()
-            val primaryColor = palette.lightMutedSwatch?.rgb
+            val isBgDark = ColorUtils.calculateLuminance(dominantColor) < 0.35
+
+            fun ensureTextContrast(bgArgb: Int, preferredArgb: Int? = null): Color {
+                val lightText = 0xFFF3F6F8.toInt()
+                val darkText = 0xFF14181B.toInt()
+                if (preferredArgb != null && preferredArgb != 0) {
+                    val opaquePreferred = ColorUtils.setAlphaComponent(preferredArgb, 255)
+                    if (ColorUtils.calculateContrast(opaquePreferred, bgArgb) >= 4.5) {
+                        return Color(opaquePreferred)
+                    }
+                }
+                val lightContrast = ColorUtils.calculateContrast(lightText, bgArgb)
+                val darkContrast = ColorUtils.calculateContrast(darkText, bgArgb)
+                return Color(if (lightContrast >= darkContrast) lightText else darkText)
+            }
+
+            fun ensureAccentContrast(accentArgb: Int, bgArgb: Int): Int {
+                val opaque = ColorUtils.setAlphaComponent(accentArgb, 255)
+                if (ColorUtils.calculateContrast(opaque, bgArgb) >= 3.0) {
+                    return opaque
+                }
+                val target = if (isBgDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+                var blended = opaque
+                for (step in 1..6) {
+                    blended = ColorUtils.blendARGB(opaque, target, step * 0.14f)
+                    if (ColorUtils.calculateContrast(blended, bgArgb) >= 3.0) {
+                        return blended
+                    }
+                }
+                return blended
+            }
+
+            val rawPrimary = palette.vibrantSwatch?.rgb
+                ?: palette.lightMutedSwatch?.rgb
+                ?: palette.mutedSwatch?.rgb
+                ?: defaultColorScheme.primary.toArgb()
+            val primaryColor = ensureAccentContrast(rawPrimary, dominantColor)
+
+            val rawSecondary = palette.darkVibrantSwatch?.rgb
                 ?: palette.mutedSwatch?.rgb
                 ?: palette.vibrantSwatch?.rgb
-                ?: dominantColor
-            val secondaryColor = palette.darkVibrantSwatch?.rgb
-                ?: palette.vibrantSwatch?.rgb
                 ?: primaryColor
+            val secondaryColor = ensureAccentContrast(rawSecondary, dominantColor)
 
-            fun Palette.Swatch?.getTextColor(fallbackColor: Color): Color {
-                return if (this != null && this.bodyTextColor != 0 && this.titleTextColor != 0) {
-                    Color(this.bodyTextColor)
-                } else {
-                    fallbackColor
-                }
-            }
+            val surfaceArgb = ColorUtils.blendARGB(
+                dominantColor,
+                if (isBgDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(),
+                0.07f
+            )
+            val surfaceVariantArgb = ColorUtils.blendARGB(
+                dominantColor,
+                if (isBgDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(),
+                0.14f
+            )
+            val primaryContainerArgb = ColorUtils.blendARGB(primaryColor, dominantColor, 0.55f)
+            val secondaryContainerArgb = ColorUtils.blendARGB(secondaryColor, dominantColor, 0.55f)
+            val tertiaryArgb = ensureAccentContrast(
+                palette.vibrantSwatch?.rgb ?: defaultColorScheme.tertiary.toArgb(),
+                dominantColor
+            )
+            val onBgColor = ensureTextContrast(dominantColor, palette.dominantSwatch?.bodyTextColor)
 
             currentColorScheme.value = currentColorScheme.value.copy(
                 background = Color(dominantColor),
-                surface = Color(dominantColor),
-                onBackground = palette.dominantSwatch.getTextColor(defaultColorScheme.onBackground),
-                onSurface = palette.dominantSwatch.getTextColor(defaultColorScheme.onSurface),
+                surface = Color(surfaceArgb),
+                onBackground = onBgColor,
+                onSurface = ensureTextContrast(surfaceArgb, palette.dominantSwatch?.bodyTextColor),
                 primary = Color(primaryColor),
-                onPrimary = palette.lightMutedSwatch.getTextColor(defaultColorScheme.onPrimary),
-                primaryContainer = Color(
-                    palette.lightMutedSwatch?.titleTextColor
-                        ?: palette.mutedSwatch?.titleTextColor
-                        ?: primaryColor
-                ),
-                onPrimaryContainer = palette.lightMutedSwatch.getTextColor(defaultColorScheme.onPrimaryContainer),
-
+                onPrimary = ensureTextContrast(primaryColor),
+                primaryContainer = Color(primaryContainerArgb),
+                onPrimaryContainer = ensureTextContrast(primaryContainerArgb),
                 secondary = Color(secondaryColor),
-                onSecondary = palette.darkVibrantSwatch.getTextColor(defaultColorScheme.onSecondary),
-                onSecondaryContainer = palette.lightVibrantSwatch.getTextColor(defaultColorScheme.onSecondaryContainer),
-                surfaceVariant = Color(
-                    palette.mutedSwatch?.rgb
-                        ?: palette.lightMutedSwatch?.rgb
-                        ?: defaultColorScheme.surfaceVariant.toArgb()
-                ),
-                onSurfaceVariant = palette.mutedSwatch.getTextColor(defaultColorScheme.onSurfaceVariant),
-
-                tertiary = Color(
-                    palette.vibrantSwatch?.rgb ?: defaultColorScheme.tertiary.toArgb()
-                ),
-                onTertiary = palette.vibrantSwatch.getTextColor(defaultColorScheme.onTertiary),
-                error = defaultColorScheme.error, // 错误色通常不从图片提取，保持默认
+                onSecondary = ensureTextContrast(secondaryColor),
+                secondaryContainer = Color(secondaryContainerArgb),
+                onSecondaryContainer = ensureTextContrast(secondaryContainerArgb),
+                surfaceVariant = Color(surfaceVariantArgb),
+                onSurfaceVariant = ensureTextContrast(surfaceVariantArgb).copy(alpha = 0.85f),
+                tertiary = Color(tertiaryArgb),
+                onTertiary = ensureTextContrast(tertiaryArgb),
+                outline = onBgColor.copy(alpha = 0.45f),
+                outlineVariant = onBgColor.copy(alpha = 0.20f),
+                surfaceTint = Color(primaryColor),
+                error = defaultColorScheme.error,
                 onError = defaultColorScheme.onError,
-                outline = defaultColorScheme.outline,
                 scrim = defaultColorScheme.scrim,
             )
         }

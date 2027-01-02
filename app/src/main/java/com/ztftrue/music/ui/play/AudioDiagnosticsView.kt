@@ -1,18 +1,19 @@
 package com.ztftrue.music.ui.play
 
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +32,7 @@ import com.ztftrue.music.play.OutputRateStrategy
 import kotlinx.coroutines.delay
 import kotlin.math.log10
 
+@OptIn(ExperimentalLayoutApi::class)
 @UnstableApi
 @Composable
 internal fun AudioDiagnosticsView(
@@ -73,38 +75,62 @@ internal fun AudioDiagnosticsView(
     val bypass = dsp?.bitPerfectMode == true || profile.protection == 0
     val resamplerActive = diag.sourceRate > 0 && diag.appliedOutputRate > 0 && diag.sourceRate != diag.appliedOutputRate
 
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            0.5.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-            .padding(12.dp)
+            .padding(14.dp)
     ) {
         Text(
             text = tr("音频链路诊断 (真实可验证状态)", "Audio Pipeline Diagnostics (Verified)"),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
 
         // Pipeline Chain
         val nodes = listOf(
-            "Source",
-            "Decoder",
-            if (dsp?.isReplayGainActive() == true && !bypass) "ReplayGain" else "ReplayGain(Bypass)",
-            if (profile.fade > 0 && !bypass) "Mixer/Crossfade" else "Mixer(Bypass)",
-            if ((profile.enabled || dsp?.isSetActive() == true) && !bypass) "DSP/PEQ" else "DSP(Bypass)",
-            if (resamplerActive && !bypass) "Resampler" else "Resampler(Bypass)",
-            if (!bypass) "TruePeak/Limiter" else "Limiter(Bypass)",
-            diag.backendName
+            "Source" to true,
+            "Decoder" to true,
+            (if (dsp?.isReplayGainActive() == true && !bypass) "ReplayGain" else "ReplayGain (Bypass)") to (dsp?.isReplayGainActive() == true && !bypass),
+            (if (profile.fade > 0 && !bypass) "Mixer/Crossfade" else "Mixer (Bypass)") to (profile.fade > 0 && !bypass),
+            (if ((profile.enabled || dsp?.isSetActive() == true) && !bypass) "DSP/PEQ" else "DSP (Bypass)") to ((profile.enabled || dsp?.isSetActive() == true) && !bypass),
+            (if (resamplerActive && !bypass) "Resampler" else "Resampler (Bypass)") to (resamplerActive && !bypass),
+            (if (!bypass) "TruePeak/Limiter" else "Limiter (Bypass)") to !bypass,
+            diag.backendName to true
         )
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            Text(
-                text = nodes.joinToString(" → "),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            nodes.forEach { (label, active) ->
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (active) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                    }
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
         Text(tr("【音源信息】", "[Source]"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
         DiagLine(tr("编码/格式", "Codec/Format"), sourceFormatInfo["MimeType"] ?: tr("未知", "Unknown"))
@@ -125,12 +151,46 @@ internal fun AudioDiagnosticsView(
             DiagLine(tr("回退原因", "Fallback Reason"), diag.fallbackReason!!)
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(tr("【实时监测】", "[Real-Time Metering]"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
-        DiagLine("LUFS-I / S / M", "${fmtLufs(lufsI)} / ${fmtLufs(lufsS)} / ${fmtLufs(lufsM)}")
-        DiagLine("LRA", "%.2f LU".format(lra))
-        DiagLine("Sample / True Peak", "${fmtDb(samplePeakDb)} dBFS / ${fmtDb(truePeakDb)} dBTP")
-        DiagLine("Gain Reduction", "%.2f dB".format(gainReductionDb))
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MeterTile("LUFS-I", fmtLufs(lufsI), Modifier.weight(1f))
+            MeterTile("LUFS-S", fmtLufs(lufsS), Modifier.weight(1f))
+            MeterTile("LUFS-M", fmtLufs(lufsM), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MeterTile("LRA", "%.2f LU".format(lra), Modifier.weight(1f))
+            MeterTile("True Peak", "${fmtDb(truePeakDb)} dBTP", Modifier.weight(1f))
+            MeterTile("GR", "%.2f dB".format(gainReductionDb), Modifier.weight(1f))
+        }
+    }
+    }
+}
+
+@Composable
+private fun MeterTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 

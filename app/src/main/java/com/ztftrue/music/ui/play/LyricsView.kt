@@ -51,9 +51,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -76,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -545,6 +552,19 @@ fun LyricsView(
                         .fillMaxWidth()
                         .fillMaxHeight()
                         .nestedScroll(nestedScrollConnection)
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0.0f to Color.Transparent,
+                                    0.07f to Color.Black,
+                                    0.91f to Color.Black,
+                                    1.0f to Color.Transparent
+                                ),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
                 ) {
                     items(musicViewModel.currentCaptionList.size, key = { it }) { listIndex ->
                         val tex = musicViewModel.currentCaptionList[listIndex].text
@@ -597,20 +617,30 @@ fun LyricsView(
                                 }
                             }
                         }
+                        val isDraggedTarget = isDraggingArrow && pointedIndex == listIndex
+                        val isCurrentLine = currentI == listIndex && musicViewModel.autoHighLight.value
+                        val lineAlpha by animateFloatAsState(
+                            targetValue = when {
+                                isDraggedTarget || isCurrentLine -> 1f
+                                !musicViewModel.autoHighLight.value -> 0.95f
+                                abs(listIndex - currentI) == 1 -> 0.85f
+                                else -> 0.72f
+                            },
+                            animationSpec = tween(durationMillis = 250),
+                            label = "lyricAlpha"
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .wrapContentHeight()
+                                .padding(horizontal = 10.dp, vertical = 2.dp)
+                                .clip(RoundedCornerShape(14.dp))
                                 .heightIn(min = 40.dp)
                                 .background(
-                                    if (isDraggingArrow && pointedIndex == listIndex) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                                    } else if (currentI == listIndex && musicViewModel.autoHighLight.value) {
-                                        MaterialTheme.colorScheme.tertiaryContainer.copy(
-                                            alpha = 0.3f
-                                        )
-                                    } else {
-                                        MaterialTheme.colorScheme.background
+                                    when {
+                                        isDraggedTarget -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.16f)
+                                        isCurrentLine -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f)
+                                        else -> Color.Transparent
                                     }
                                 )
                                 .clickable(
@@ -666,12 +696,17 @@ fun LyricsView(
                                         text = annotatedString,
                                         onTextLayout = { textLayoutResult = it },
                                         style = TextStyle(
-                                            color = if (isDraggingArrow && pointedIndex == listIndex) {
+                                            color = if (isDraggedTarget) {
                                                 MaterialTheme.colorScheme.onPrimaryContainer
-                                            } else if (currentI == listIndex && musicViewModel.autoHighLight.value) {
-                                                MaterialTheme.colorScheme.onTertiaryContainer
-                                            } else {
+                                            } else if (isCurrentLine) {
                                                 MaterialTheme.colorScheme.onBackground
+                                            } else {
+                                                MaterialTheme.colorScheme.onBackground.copy(alpha = lineAlpha)
+                                            },
+                                            fontWeight = if (isCurrentLine || isDraggedTarget) {
+                                                FontWeight.SemiBold
+                                            } else {
+                                                FontWeight.Normal
                                             },
                                             fontSize = fontSize.sp,
                                             textAlign = musicViewModel.textAlign.value,
@@ -856,8 +891,9 @@ fun LyricsView(
                                 )
                             }
                             .size(handleSizeDp)
+                            .alpha(if (isDraggingArrow) 1f else 0.82f)
                             .shadow(if (isDraggingArrow) 6.dp else 2.dp, CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), CircleShape)
                             .border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
                             .zIndex(2.5f),
                         contentAlignment = Alignment.Center
@@ -865,7 +901,7 @@ fun LyricsView(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowLeft,
                             contentDescription = "Lyric Position Arrow",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(24.dp)
                         )
                     }

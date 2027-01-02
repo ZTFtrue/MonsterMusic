@@ -338,7 +338,7 @@ fun TracksListView(
                         bottom.linkTo(parent.bottom)
                         end.linkTo(parent.end)
                     }
-                    .offset(x = (-38).dp, y = (-36).dp),
+                    .offset(x = (-24).dp, y = (-16).dp),
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer

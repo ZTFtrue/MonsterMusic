@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.ViewStream
@@ -668,7 +669,7 @@ fun MainTopBar(
                         navController.add(Router.SearchPage)
                     }) {
                     Icon(
-                        Icons.Filled.Search,
+                        Icons.Outlined.Search,
                         modifier = Modifier.size(30.dp),
                         contentDescription = "Search",
                         tint = MaterialTheme.colorScheme.onBackground
@@ -678,14 +679,20 @@ fun MainTopBar(
         if (musicViewModel.mainTabList.size > pagerState.currentPage) {
             PrimaryScrollableTabRow(
                 selectedTabIndex = pagerState.currentPage,
-                modifier = Modifier.fillMaxWidth(),
+                edgePadding = 12.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                divider = {},
                 indicator = {
                     TabRowDefaults.PrimaryIndicator(
                         Modifier
+                            .tabIndicatorOffset(pagerState.currentPage)
+                            .padding(horizontal = 8.dp)
                             .height(3.0.dp)
-                            .tabIndicatorOffset(pagerState.currentPage),
+                            .clip(RoundedCornerShape(50)),
                         height = 3.0.dp,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.primary
                     )
                 },
             ) {

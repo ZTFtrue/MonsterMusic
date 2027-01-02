@@ -1,19 +1,26 @@
 package com.ztftrue.music.ui.public
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,12 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
@@ -63,18 +72,40 @@ fun Bottom(musicViewModel: MusicViewModel, navController: SnapshotStateList<Any>
 
 
     if (currentMusic == null) return
-    BottomAppBar(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(0.dp), // padding 为 0
-        containerColor = Color.Transparent, // 透明背景
-        tonalElevation = 0.dp, // 阴影去掉（可选）
-        contentPadding = PaddingValues(0.dp, 0.dp), // 内容也没有内边距
-        actions = {
-            Row(
-                modifier = modifier
+    val durationMs = (currentMusic?.duration ?: 0L).coerceAtLeast(1L)
+    val progress = (musicViewModel.sliderPosition.floatValue / durationMs.toFloat()).coerceIn(0f, 1f)
+    Surface(
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            0.5.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        ),
+        shadowElevation = 4.dp,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+        ) {
+            Box(
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(0.dp)
+                    .height(2.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .height(2.dp)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
                     .height(60.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -83,34 +114,34 @@ fun Bottom(musicViewModel: MusicViewModel, navController: SnapshotStateList<Any>
                         model = ImageRequest.Builder(context)
                             .data(imageModel.asModel())
                             .crossfade(true)
-                            .size(100, 100)
+                            .size(120, 120)
                             .build(),
                         contentDescription = "song cover",
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .width(60.dp)
-                            .height(60.dp)
-                            .aspectRatio(1f),
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(10.dp)),
                     )
-
-                    val windowInfo = LocalWindowInfo.current
-                    val density = LocalDensity.current
-                    val containerWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column(
-                        Modifier
-                            .padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 5.dp)
-                            .width((containerWidthDp - 220.dp))
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 4.dp)
                     ) {
                         Text(
                             text = currentMusic?.name ?: "",
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.horizontalScroll(
-                                rememberScrollState(0)
-                            )
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = currentMusic?.artist ?: "",
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.horizontalScroll(rememberScrollState(0))
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -123,11 +154,9 @@ fun Bottom(musicViewModel: MusicViewModel, navController: SnapshotStateList<Any>
                             .clickable {
                                 musicViewModel.browser?.seekToPreviousMediaItem()
                             }
-                            .width(50.dp)
-                            .height(50.dp)
+                            .size(48.dp)
                             .padding(10.dp),
-                        colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onBackground)
-
+                        colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onSurface)
                     )
                     Image(
                         painter = painterResource(
@@ -151,10 +180,9 @@ fun Bottom(musicViewModel: MusicViewModel, navController: SnapshotStateList<Any>
                                     musicViewModel.browser?.play()
                                 }
                             }
-                            .width(50.dp)
-                            .height(50.dp)
-                            .padding(10.dp),
-                        colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onBackground)
+                            .size(50.dp)
+                            .padding(8.dp),
+                        colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onSurface)
                     )
                     Image(
                         painter = painterResource(R.drawable.play_next_song),
@@ -163,15 +191,13 @@ fun Bottom(musicViewModel: MusicViewModel, navController: SnapshotStateList<Any>
                             .clickable {
                                 musicViewModel.browser?.seekToNextMediaItem()
                             }
-                            .width(50.dp)
-                            .height(50.dp)
+                            .size(48.dp)
                             .padding(10.dp),
-                        colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onBackground)
+                        colorFilter = ColorFilter.tint(color = MaterialTheme.colorScheme.onSurface)
                     )
                 }
             }
-
-        },
-    )
+        }
+    }
 
 }

@@ -75,7 +75,7 @@ fun DrawMenu(
 ) {
     val drawerWidth = 240.dp
     val scope = rememberCoroutineScope()
-    val color = MaterialTheme.colorScheme.onBackground
+    val color = MaterialTheme.colorScheme.outlineVariant
     val context = LocalContext.current
     val imageModel: ImageSource by musicViewModel.currentMusicCover
     var disableAudioFocus by remember {
@@ -278,7 +278,7 @@ fun DrawMenu(
                 Text(
                     text = stringResource(R.string.support_on_kofi),
                     modifier = Modifier.padding(horizontal = 10.dp),
-                    color = color
+                    color = MaterialTheme.colorScheme.onBackground
                 )
             }
             androidx.compose.material3.HorizontalDivider(color = color)
@@ -391,7 +391,7 @@ fun FeedBackDialog(onDismiss: () -> Unit) {
         onDismiss()
     }
 
-    val color = MaterialTheme.colorScheme.onBackground
+    val color = MaterialTheme.colorScheme.outlineVariant
     val feedbackSubject = stringResource(R.string.monster_music_feedback_subject)
 
 

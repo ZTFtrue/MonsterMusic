@@ -73,7 +73,7 @@ fun CreatePlayListDialog(
     val onDis = ({
         onDismiss(null)
     })
-    val color = MaterialTheme.colorScheme.onBackground
+    val color = MaterialTheme.colorScheme.outlineVariant
 
     Dialog(
         onDismissRequest = onDis,
@@ -241,7 +241,7 @@ fun RenamePlayListDialog(
     val onDis = ({
         onDismiss(null)
     })
-    val color = MaterialTheme.colorScheme.onBackground
+    val color = MaterialTheme.colorScheme.outlineVariant
 
     Dialog(
         onDismissRequest = onDis,
@@ -401,7 +401,7 @@ fun DeleteTip(
     val onDis = ({
         onDismiss(false)
     })
-    val color = MaterialTheme.colorScheme.onBackground
+    val color = MaterialTheme.colorScheme.outlineVariant
 
     Dialog(
         onDismissRequest = onDis,
@@ -509,7 +509,7 @@ fun AddMusicToPlayListDialog(
     val onDis = {
         onDismiss(null, removeDuplicate.value)
     }
-    val color = MaterialTheme.colorScheme.onBackground
+    val color = MaterialTheme.colorScheme.outlineVariant
     val context = LocalContext.current
     val playList = remember { mutableStateListOf<MusicPlayList>() }
     LaunchedEffect(Unit) {

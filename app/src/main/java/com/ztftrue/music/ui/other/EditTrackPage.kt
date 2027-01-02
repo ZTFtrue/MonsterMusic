@@ -753,20 +753,16 @@ fun EditTrackPage(
                     }
                 }
                 if (saving) {
-                    val windowInfo = LocalWindowInfo.current
-                    val density = LocalDensity.current
-                    val containerWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
                     CircularProgressIndicator(
                         modifier = Modifier
-                            .width(containerWidthDp / 2)
-                            .height(containerWidthDp / 2)
+                            .size(56.dp)
                             .constrainAs(progress) {
                                 top.linkTo(parent.top)
                                 bottom.linkTo(parent.bottom)
                                 start.linkTo(parent.start)
                                 end.linkTo(parent.end)
                             },
-                        strokeWidth = 20.dp
+                        strokeWidth = 5.dp
                     )
                 }
             }

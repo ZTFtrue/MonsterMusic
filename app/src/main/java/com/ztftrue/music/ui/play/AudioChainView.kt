@@ -1,18 +1,20 @@
 package com.ztftrue.music.ui.play
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Equalizer
@@ -21,24 +23,21 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
-import org.jaudiotagger.tag.FieldKey
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ztftrue.music.MusicViewModel
 import com.ztftrue.music.R
 import com.ztftrue.music.utils.AudioPathHelper
 import com.ztftrue.music.utils.Utils
+import org.jaudiotagger.tag.FieldKey
 
 private data class ChainStage(
     val title: String,
@@ -46,6 +45,7 @@ private data class ChainStage(
     val items: List<Pair<String, String>>
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AudioChainView(
     musicViewModel: MusicViewModel,
@@ -206,79 +206,99 @@ fun AudioChainView(
         )
     )
 
-    val lineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+    val cardColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.36f)
+    val cardBorder = BorderStroke(
+        0.5.dp,
+        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f)
+    )
+    val specBadges = listOf(formatName, bitDepth, sampleRateStr, bitrateStr, channelsStr)
+        .filter { it.isNotBlank() && it != "Unknown" }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         stages.forEachIndexed { index, stage ->
-            val isLast = index == stages.size - 1
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cardColor,
+                border = cardBorder,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                // Left Column: Icon + Timeline connecting line with arrow indicator
-                Box(
-                    modifier = Modifier
-                        .width(28.dp)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    if (!isLast) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val iconRadius = 14.dp.toPx()
-                            val startY = iconRadius * 2 + 4.dp.toPx()
-                            val endY = size.height - 4.dp.toPx()
-                            val centerX = size.width / 2f
-
-                            if (endY > startY) {
-                                // Vertical line
-                                drawLine(
-                                    color = lineColor,
-                                    start = Offset(centerX, startY),
-                                    end = Offset(centerX, endY),
-                                    strokeWidth = 1.5.dp.toPx()
-                                )
-                            }
-                        }
-                    }
-
-                    Icon(
-                        imageVector = stage.icon,
-                        contentDescription = stage.title,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .align(Alignment.TopCenter)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                // Right Column: Title and Key-Value attributes
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = if (isLast) 12.dp else 24.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
-                    Text(
-                        text = stage.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    stage.items.forEach { (key, value) ->
-                        Row(modifier = Modifier.padding(vertical = 2.dp)) {
-                            Text(
-                                text = buildAnnotatedString {
-                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                                        append("$key: ")
-                                    }
-                                    append(value)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onBackground
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = stage.icon,
+                                contentDescription = stage.title,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
                             )
+                        }
+                        Text(
+                            text = stage.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    if (index == 0 && specBadges.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            specBadges.forEach { badge ->
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)
+                                ) {
+                                    Text(
+                                        text = badge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        stage.items.forEach { (key, value) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Text(
+                                    text = key,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f),
+                                    modifier = Modifier.width(88.dp)
+                                )
+                                Text(
+                                    text = value,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }

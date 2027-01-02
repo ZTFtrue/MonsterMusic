@@ -2,11 +2,13 @@ package com.ztftrue.music.ui.play
 
 import com.ztftrue.music.sqlData.model.EffectDefaults
 import android.os.Bundle
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -209,9 +212,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(
                 containerColor = if (musicViewModel.trackEffectEnabled.value) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)
                 }
             )
         ) {
@@ -222,12 +225,8 @@ fun EffectView(musicViewModel: MusicViewModel) {
                     stringResource(R.string.track_sound_effect_global)
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = if (musicViewModel.trackEffectEnabled.value) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
             )
         }
         // Category Filter Chips Header - click to scroll position, not change page
@@ -268,31 +267,32 @@ fun EffectView(musicViewModel: MusicViewModel) {
                             fontWeight = if (selectedCategory == id) FontWeight.Medium else FontWeight.Light
                         )
                     },
+                    shape = RoundedCornerShape(50),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                        labelColor = MaterialTheme.colorScheme.onPrimary,
-                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.36f),
+                        labelColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f),
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    border = null
+                    border = BorderStroke(
+                        width = 0.5.dp,
+                        color = if (selectedCategory == id) {
+                            Color.Transparent
+                        } else {
+                            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
+                        }
+                    )
                 )
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(color = MaterialTheme.colorScheme.outlineVariant)
-        )
-
         LazyColumn(
             state = listState,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
 
 
@@ -1372,11 +1372,14 @@ fun EffectCard(
     content: @Composable () -> Unit
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp)),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            0.5.dp,
+            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f)
+        ),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.38f)
         )
     ) {
         Column(

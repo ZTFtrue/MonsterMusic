@@ -212,7 +212,7 @@ fun AlbumGridView(
             val windowInfo = LocalWindowInfo.current
             val density = LocalDensity.current
             val containerWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
-            val width = (containerWidthDp) / 2.8f
+            val width = (containerWidthDp / 2.8f).coerceIn(130.dp, 200.dp)
             LazyRow(
                 contentPadding = PaddingValues(5.dp),
                 state = rowListSate,
@@ -473,7 +473,7 @@ fun AlbumsOperateDialog(
         onDismiss(OperateType.No)
     })
 
-    val color = MaterialTheme.colorScheme.onBackground
+    val color = MaterialTheme.colorScheme.outlineVariant
 
 
     Dialog(

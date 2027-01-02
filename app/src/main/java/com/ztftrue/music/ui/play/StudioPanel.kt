@@ -4,6 +4,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -32,6 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -129,6 +135,9 @@ internal fun StudioPanel(
     }
     val raw = p.protection == 0 || bypassed
 
+    val cardBorder = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+    val cardColor = MaterialTheme.colorScheme.surface
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -139,7 +148,8 @@ internal fun StudioPanel(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+            color = cardColor,
+            border = cardBorder
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -304,7 +314,8 @@ internal fun StudioPanel(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+                color = cardColor,
+                border = cardBorder
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -323,7 +334,8 @@ internal fun StudioPanel(
                         }.getOrNull()
                     }
                     val line = MaterialTheme.colorScheme.primary
-                    val grid = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                    val grid = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+                    val zeroGrid = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
                     val latest by rememberUpdatedState<(Float, Float) -> Unit> { hz, db ->
                         edit(band.copy(hz = hz, gain = db))
                     }
@@ -343,11 +355,15 @@ internal fun StudioPanel(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    val fillBrush = remember(line) {
+                        Brush.verticalGradient(listOf(line.copy(alpha = 0.22f), Color.Transparent))
+                    }
+                    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
                     Canvas(
                         Modifier
                             .fillMaxWidth()
-                            .height(176.dp)
-                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
+                            .height(184.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                             .pointerInput(span) {
                                 detectTapGestures {
                                     latest(
@@ -368,12 +384,36 @@ internal fun StudioPanel(
                         val w = size.width
                         val h = size.height
                         fun y(db: Float) = (span - db.coerceIn(-span, span)) * h / (2 * span)
-                        for (i in 1..2) drawLine(grid, Offset(w * i / 3, 0f), Offset(w * i / 3, h))
-                        drawLine(grid, Offset(0f, h / 2), Offset(w, h / 2))
+                        // Logarithmic frequency vertical grid
+                        val gridFreqs = listOf(50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f)
+                        for (gf in gridFreqs) {
+                            val gx = w * log10(gf / 20f) / 3f
+                            drawLine(grid, Offset(gx, 0f), Offset(gx, h), pathEffect = dashEffect)
+                        }
+                        // Horizontal dB lines
+                        val dbLines = if (span > 12f) listOf(-12f, -6f, 6f, 12f) else listOf(-3f, 3f)
+                        for (dl in dbLines) {
+                            val ly = y(dl)
+                            drawLine(grid, Offset(0f, ly), Offset(w, ly), pathEffect = dashEffect)
+                        }
+                        drawLine(zeroGrid, Offset(0f, h / 2), Offset(w, h / 2), strokeWidth = 1.5f)
                         if (curve != null) {
+                            val strokePath = Path()
+                            val fillPath = Path()
+                            val y0 = y(curve[0])
+                            strokePath.moveTo(0f, y0)
+                            fillPath.moveTo(0f, h / 2)
+                            fillPath.lineTo(0f, y0)
                             for (i in 1..200) {
-                                drawLine(line, Offset(w * (i - 1) / 200, y(curve[i - 1])), Offset(w * i / 200, y(curve[i])), 3.5f)
+                                val px = w * i / 200f
+                                val py = y(curve[i])
+                                strokePath.lineTo(px, py)
+                                fillPath.lineTo(px, py)
                             }
+                            fillPath.lineTo(w, h / 2)
+                            fillPath.close()
+                            drawPath(fillPath, brush = fillBrush)
+                            drawPath(strokePath, color = line, style = Stroke(width = 3.5f))
                         }
                         activeList.forEachIndexed { i, point ->
                             if (point.on && i != idx) {
@@ -384,11 +424,9 @@ internal fun StudioPanel(
                                 )
                             }
                         }
-                        drawCircle(
-                            line,
-                            7.dp.toPx(),
-                            Offset(w * log10(band.hz.coerceIn(20f, 20000f) / 20) / 3, y(band.gain))
-                        )
+                        val selCenter = Offset(w * log10(band.hz.coerceIn(20f, 20000f) / 20) / 3, y(band.gain))
+                        drawCircle(line.copy(alpha = 0.20f), 14.dp.toPx(), selCenter)
+                        drawCircle(line, 6.5.dp.toPx(), selCenter)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         listOf("20 Hz", "200", "2k", "20k").forEach {
@@ -519,7 +557,8 @@ internal fun StudioPanel(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+                color = cardColor,
+                border = cardBorder
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -548,7 +587,8 @@ internal fun StudioPanel(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+            color = cardColor,
+            border = cardBorder
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -617,7 +657,8 @@ internal fun StudioPanel(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+            color = cardColor,
+            border = cardBorder
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -671,11 +712,17 @@ private fun ValueSlider(
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    valueText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                ) {
+                    Text(
+                        valueText,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
                 if (onReset != null) {
                     IconButton(onClick = onReset, modifier = Modifier.size(24.dp)) {
                         Icon(

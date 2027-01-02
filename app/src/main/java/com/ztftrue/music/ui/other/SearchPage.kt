@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -79,7 +80,7 @@ fun SearchPage(
     val windowInfo = LocalWindowInfo.current
     val density = LocalDensity.current
     val containerWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
-    val width = (containerWidthDp) / 2.5f + 10.dp + 75.dp
+    val width = (containerWidthDp / 2.5f).coerceIn(130.dp, 200.dp) + 85.dp
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
@@ -89,85 +90,43 @@ fun SearchPage(
         topBar = {
             TopAppBar(
                 navigationIcon = { BackButton(navController) },
-                title = { /* Empty title, search bar is in actions */ },
-                actions = {
-                    val density = LocalDensity.current
-                    val containerWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
-                    Row(
+                title = {
+                    OutlinedTextField(
+                        value = keywords,
+                        onValueChange = { searchScreenViewModel.onKeywordsChange(it) },
+                        shape = RoundedCornerShape(14.dp),
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.enter_text_to_search),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions.Default.copy(
+                            imeAction = ImeAction.Search,
+                            keyboardType = KeyboardType.Text
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                keyboardController?.hide()
+                                focusRequester.freeFocus()
+                            }
+                        ),
                         modifier = Modifier
-                            .width(containerWidthDp - 60.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Using OutlinedTextField for a distinct search bar look
-                        OutlinedTextField(
-                            value = keywords,
-                            onValueChange = { searchScreenViewModel.onKeywordsChange(it) },
-                            placeholder = {
-                                Text(
-                                    text = stringResource(R.string.enter_text_to_search),
-                                    color = MaterialTheme.colorScheme.onSurface.copy(
-                                        alpha = 0.38f
-                                    )
-                                )
-                            },
-                            keyboardOptions = KeyboardOptions.Default.copy(
-                                imeAction = ImeAction.Search, // Keyboard action for search
-                                keyboardType = KeyboardType.Text
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    // Hide keyboard and clear focus when search action is performed
-                                    keyboardController?.hide()
-                                    focusRequester.freeFocus()
-                                }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester),
-                            colors = TextFieldDefaults.colors(
-                                errorTextColor = MaterialTheme.colorScheme.primary,
-                                focusedTextColor = MaterialTheme.colorScheme.primary,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                unfocusedTextColor = MaterialTheme.colorScheme.primary,
-                                focusedContainerColor = MaterialTheme.colorScheme.background,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                                cursorColor = MaterialTheme.colorScheme.primary,
-                                errorCursorColor = MaterialTheme.colorScheme.error,
-                                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.12f
-                                ),
-                                errorIndicatorColor = MaterialTheme.colorScheme.error,
-                                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLeadingIconColor = MaterialTheme.colorScheme.error,
-                                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorTrailingIconColor = MaterialTheme.colorScheme.error,
-                                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLabelColor = MaterialTheme.colorScheme.error,
-                                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                )
-                            ),
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
-                            singleLine = true // Search fields are typically single-line
-                        )
-                    }
+                            .fillMaxWidth()
+                            .padding(end = 12.dp)
+                            .focusRequester(focusRequester),
+                        colors = TextFieldDefaults.colors(
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            cursorColor = MaterialTheme.colorScheme.primary,
+                            focusedIndicatorColor = MaterialTheme.colorScheme.primary,
+                            unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        singleLine = true
+                    )
                 }
             )
         },

@@ -2,18 +2,27 @@ package com.ztftrue.music.ui.play
 
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +38,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,11 +47,14 @@ import androidx.compose.runtime.collectAsState
 import com.ztftrue.music.effects.Studio
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,8 +62,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -61,7 +78,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.ztftrue.music.MusicViewModel
 import com.ztftrue.music.R
 import com.ztftrue.music.play.manager.MediaCommands
@@ -71,6 +90,7 @@ import com.ztftrue.music.utils.Utils
 import com.ztftrue.music.utils.Utils.equalizerMax
 import com.ztftrue.music.utils.Utils.equalizerMin
 import com.ztftrue.music.utils.model.EqualizerBand
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,29 +149,25 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
         }
     }
 
+    val cardColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.38f)
+    val cardBorder = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f))
+    var isSliderDragging by remember { mutableStateOf(false) }
+
     LazyColumn(
         state = listState,
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight()
-            .drawBehind {
-                drawLine(
-                    color = color,
-                    start = Offset(0f, size.height - 1.dp.toPx()),
-                    end = Offset(size.width, size.height - 1.dp.toPx()),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
+        userScrollEnabled = !isSliderDragging,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize()
     ) {
         items(1) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(color = MaterialTheme.colorScheme.primary)
-            )
-
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 10.dp)) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cardColor,
+                border = cardBorder,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                 if (musicViewModel.bitPerfectUsbEnable.value && musicViewModel.connectedDacName.value != null) {
                     Card(
                         modifier = Modifier
@@ -380,35 +396,22 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                                 text = " ${band.name} ",
                                 color = MaterialTheme.colorScheme.onBackground
                             )
-                            CustomSlider(
+                            VerticalEqSlider(
                                 modifier = Modifier
-                                    .graphicsLayer {
-                                        rotationZ = 270f
-                                        transformOrigin = TransformOrigin(0f, 0f)
-                                    }
-                                    .layout { measurable, constraints ->
-                                        val placeable = measurable.measure(
-                                            Constraints(
-                                                minWidth = constraints.minHeight,
-                                                maxWidth = constraints.maxHeight,
-                                                minHeight = constraints.minWidth,
-                                                maxHeight = constraints.maxHeight,
-                                            )
-                                        )
-                                        layout(placeable.height, placeable.width) {
-                                            placeable.place(-placeable.width, 0)
-                                        }
-                                    }
-                                    .width(220.dp)
-                                    .height(60.dp),
+                                    .width(60.dp)
+                                    .height(220.dp),
                                 enabled = musicViewModel.enableEqualizer.value,
                                 value = tempBandValue[index].floatValue.coerceIn(graphicRange),
                                 onValueChange = {
                                     tempBandValue[index].floatValue = it
                                 },
+                                onDragStateChange = { dragging ->
+                                    isSliderDragging = dragging
+                                },
                                 valueRange = graphicRange,
-                                steps = (graphicRange.endInclusive-graphicRange.start).toInt()-1,
+                                steps = (graphicRange.endInclusive - graphicRange.start).toInt() - 1,
                                 onValueChangeFinished = {
+                                    isSliderDragging = false
                                     selectedIndex = Utils.custom
                                     musicViewModel.selectedPreset.value = Utils.custom
                                     band.value = tempBandValue[index].floatValue.roundToInt()
@@ -433,9 +436,8 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                 HorizontalDivider(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(1.dp)
-                        .padding(top = 5.dp, bottom = 5.dp)
-                        .background(color = MaterialTheme.colorScheme.onBackground)
+                        .padding(vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically, modifier = Modifier
@@ -540,9 +542,16 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                     }
                 }
             }
+            }
         }
         items(1) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 2.dp)) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cardColor,
+                border = cardBorder,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -623,9 +632,16 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                     }
                 )
             }
+            }
         }
         items(1) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 1.dp, bottom = 10.dp)) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cardColor,
+                border = cardBorder,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -684,6 +700,7 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                     )
                 }
             }
+            }
         }
     }
     if (showSaveAudioDialog && musicViewModel.currentPlay.value != null) {
@@ -693,6 +710,161 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
             onDismiss = {
                 showSaveAudioDialog = false
             }
+        )
+    }
+}
+
+/**
+ * Vertical EQ band slider that only initiates vertical drag when touched near the thumb
+ * (while still allowing clean taps on the track), so swipes elsewhere scroll the parent page
+ * or horizontal band list without gesture conflicts.
+ */
+@Composable
+private fun VerticalEqSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    onDragStateChange: (Boolean) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val sliderColors = SliderDefaults.colors()
+    val thumbColor = if (enabled) sliderColors.thumbColor else sliderColors.disabledThumbColor
+    val activeTrackColor = if (enabled) sliderColors.activeTrackColor else sliderColors.disabledActiveTrackColor
+    val inactiveTrackColor = if (enabled) sliderColors.inactiveTrackColor else sliderColors.disabledInactiveTrackColor
+
+    val currentValue by rememberUpdatedState(value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentOnFinished by rememberUpdatedState(onValueChangeFinished)
+    val currentOnDragStateChange by rememberUpdatedState(onDragStateChange)
+    var isDraggingThumb by remember { mutableStateOf(false) }
+
+    val density = LocalDensity.current
+    val thumbHitRadiusPx = with(density) { 28.dp.toPx() }
+    val trackPadPx = with(density) { 12.dp.toPx() }
+    val thumbRadiusPx = with(density) { 10.dp.toPx() }
+    val haloRadiusPx = with(density) { 16.dp.toPx() }
+    val trackWidthPx = with(density) { 4.dp.toPx() }
+
+    fun yToValue(y: Float, heightPx: Float): Float {
+        val topY = trackPadPx
+        val bottomY = (heightPx - trackPadPx).coerceAtLeast(topY + 1f)
+        val fraction = ((bottomY - y) / (bottomY - topY)).coerceIn(0f, 1f)
+        val raw = valueRange.start + fraction * (valueRange.endInclusive - valueRange.start)
+        if (steps <= 0) return raw
+        val stepCount = steps + 1
+        val snappedIndex = (fraction * stepCount).roundToInt().coerceIn(0, stepCount)
+        return valueRange.start + (snappedIndex.toFloat() / stepCount) * (valueRange.endInclusive - valueRange.start)
+    }
+
+    fun valueToY(v: Float, heightPx: Float): Float {
+        val topY = trackPadPx
+        val bottomY = (heightPx - trackPadPx).coerceAtLeast(topY + 1f)
+        val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
+        val fraction = ((v - valueRange.start) / span).coerceIn(0f, 1f)
+        return bottomY - fraction * (bottomY - topY)
+    }
+
+    Canvas(
+        modifier = modifier
+            .pointerInput(enabled, valueRange, steps) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val heightPx = size.height.toFloat()
+                    val thumbY = valueToY(currentValue, heightPx)
+                    val nearThumb = abs(down.position.y - thumbY) <= thumbHitRadiusPx
+
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var lastX = down.position.x
+                    var lastY = down.position.y
+                    var decided = false
+                    var dragActive = false
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            if (!decided) {
+                                // Clean tap anywhere on track jumps to tapped dB value
+                                currentOnValueChange(yToValue(change.position.y, heightPx))
+                                currentOnFinished()
+                            } else if (dragActive) {
+                                isDraggingThumb = false
+                                currentOnDragStateChange(false)
+                                currentOnFinished()
+                            }
+                            break
+                        }
+
+                        val dx = change.position.x - lastX
+                        val dy = change.position.y - lastY
+                        lastX = change.position.x
+                        lastY = change.position.y
+                        totalDx += dx
+                        totalDy += dy
+
+                        if (!decided) {
+                            val distSq = totalDx * totalDx + totalDy * totalDy
+                            val slop = viewConfiguration.touchSlop
+                            if (distSq >= slop * slop) {
+                                decided = true
+                                if (nearThumb && abs(totalDy) >= abs(totalDx)) {
+                                    dragActive = true
+                                    isDraggingThumb = true
+                                    currentOnDragStateChange(true)
+                                    change.consume()
+                                    currentOnValueChange(yToValue(change.position.y, heightPx))
+                                } else {
+                                    // Vertical drag outside thumb or horizontal swipe: yield to parent scroll
+                                    break
+                                }
+                            }
+                        } else if (dragActive) {
+                            change.consume()
+                            currentOnValueChange(yToValue(change.position.y, heightPx))
+                        }
+                    }
+                    if (dragActive && isDraggingThumb) {
+                        isDraggingThumb = false
+                        currentOnDragStateChange(false)
+                    }
+                }
+            }
+    ) {
+        val centerX = size.width / 2f
+        val topY = trackPadPx
+        val bottomY = (size.height - trackPadPx).coerceAtLeast(topY + 1f)
+        val thumbY = valueToY(currentValue, size.height)
+
+        drawLine(
+            color = inactiveTrackColor,
+            start = Offset(centerX, topY),
+            end = Offset(centerX, bottomY),
+            strokeWidth = trackWidthPx,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = activeTrackColor,
+            start = Offset(centerX, bottomY),
+            end = Offset(centerX, thumbY),
+            strokeWidth = trackWidthPx,
+            cap = StrokeCap.Round
+        )
+        if (isDraggingThumb) {
+            drawCircle(
+                color = thumbColor.copy(alpha = 0.18f),
+                radius = haloRadiusPx,
+                center = Offset(centerX, thumbY)
+            )
+        }
+        drawCircle(
+            color = thumbColor,
+            radius = thumbRadiusPx,
+            center = Offset(centerX, thumbY)
         )
     }
 }

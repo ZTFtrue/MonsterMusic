@@ -1,10 +1,13 @@
 package com.ztftrue.music.ui.play
 
 import androidx.annotation.OptIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,11 +17,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -100,6 +108,8 @@ fun CoverView(
 
     LazyColumn(
         state = listState,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
@@ -109,7 +119,8 @@ fun CoverView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clipToBounds()
+                    .shadow(10.dp, RoundedCornerShape(20.dp), clip = false)
+                    .clip(RoundedCornerShape(20.dp))
             ) {
                 val isCoverVisible = !musicVisualizationEnable.value || musicViewModel.showMusicCover.value
                 if (isCoverVisible) {
@@ -121,7 +132,7 @@ fun CoverView(
                                 .size(600, 600)
                                 .build(),
                             contentDescription = stringResource(R.string.cover),
-                            contentScale = ContentScale.Fit,
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -203,9 +214,7 @@ fun CoverView(
 
         item {
             if (showOtherMessage.value && musicViewModel.currentPlay.value != null) {
-                Column(Modifier.padding(15.dp)) {
-                    AudioChainView(musicViewModel = musicViewModel)
-                }
+                AudioChainView(musicViewModel = musicViewModel)
             }
         }
     }

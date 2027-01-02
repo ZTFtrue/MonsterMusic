@@ -360,7 +360,7 @@ fun GenreListOperateDialog(
         onDismiss(OperateType.No)
     })
 
-    val color = MaterialTheme.colorScheme.onBackground
+    val color = MaterialTheme.colorScheme.outlineVariant
 
 
     Dialog(
