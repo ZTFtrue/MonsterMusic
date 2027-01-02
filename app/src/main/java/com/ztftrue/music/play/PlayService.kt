@@ -534,14 +534,16 @@ class PlayService : MediaLibraryService() {
                     override fun splitEnabled() = interaction.splitEnabled
                     private val transition = OutputTransition()
 
-                    private fun fadeQueuedAudio() {
+                    private fun fadeQueuedAudio(pausing: Boolean = false) {
                         val track = currentOutput
                         interactive.checkUnderruns(track)
-                        transition.beforeStop(track, effectManager.equalizerAudioProcessor.bitPerfectMode)
+                        val direct = effectManager.equalizerAudioProcessor.bitPerfectMode
+                        val refill = if (pausing && !direct && splitEnabled()) this::refillBeforeFade else null
+                        transition.beforeStop(track, direct, refill)
                     }
 
                     override fun pause() {
-                        fadeQueuedAudio()
+                        fadeQueuedAudio(pausing = true)
                         super.pause()
                     }
 

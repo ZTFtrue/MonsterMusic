@@ -14,7 +14,7 @@ import kotlin.math.*
 @UnstableApi
 class PcmSinkTest {
     @Test fun directPrefixAndQueuedTailMatchAfterCodecReuse() {
-        fun render(stall: Boolean): ByteArray {
+        fun render(stall: Boolean, fade: Boolean = false): ByteArray {
             val result = ByteBuffer.allocate(4096 * 8)
             var calls = 0
             val target = Proxy.newProxyInstance(
@@ -51,6 +51,12 @@ class PcmSinkTest {
                 check(sink.handleBuffer(source, 0L, 1) && !source.hasRemaining())
                 source.clear()
                 while (source.hasRemaining()) source.putFloat(Float.NaN)
+                if (fade) {
+                    sink.refillBeforeFade()
+                    sink.refillBeforeFade()
+                    sink.pause()
+                    sink.play()
+                }
                 sink.pumpDecoded()
                 sink.playToEndOfStream()
                 check(result.position() == result.capacity() && sink.isEnded)
@@ -59,7 +65,9 @@ class PcmSinkTest {
                 sink.reset()
             }
         }
-        check(render(false).contentEquals(render(true)))
+        val reference = render(false)
+        check(reference.contentEquals(render(true)))
+        check(reference.contentEquals(render(true, fade = true)))
     }
     @Test fun decodedBacklogSurvivesPauseAndDrainsBeforeEnd() {
         val stamps = mutableListOf<Long>()

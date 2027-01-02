@@ -15,9 +15,10 @@ internal class OutputTransition {
     private var shape: VolumeShaper? = null
     private var faded = false
 
-    fun beforeStop(track: AudioTrack?, direct: Boolean) {
+    fun beforeStop(track: AudioTrack?, direct: Boolean, refill: (() -> Boolean)? = null) {
         if (owner !== track) clear()
         if (direct || track == null || faded || Looper.myLooper() == Looper.getMainLooper()) return
+        var feeding = false
         try {
             if (track.state != AudioTrack.STATE_INITIALIZED ||
                 track.playState != AudioTrack.PLAYSTATE_PLAYING ||
@@ -26,6 +27,14 @@ internal class OutputTransition {
                 owner = track
                 shape = it
             }
+            // A short editor queue can drain before the hardware envelope ends.
+            // Feed only on pause, never while flushing or replacing a track.
+            var hasReserve = true
+            if (refill != null) {
+                feeding = true
+                hasReserve = refill()
+                feeding = false
+            }
             curve.apply(VolumeShaper.Operation.PLAY)
             faded = true
             // A paused or disconnected mixer may stop advancing the envelope.
@@ -33,6 +42,7 @@ internal class OutputTransition {
             // wait on a stop, never in the PCM processing loop.
             val start = SystemClock.elapsedRealtime()
             val head = track.playbackHeadPosition
+            var lastHead = head
             SystemClock.sleep(FADE_MS)
             while (curve.volume > .001f) {
                 // A suspended route cannot advance a shaper. Do not keep the
@@ -42,11 +52,25 @@ internal class OutputTransition {
                     clear()
                     return
                 }
-                val remaining = MAX_WAIT_MS - (SystemClock.elapsedRealtime() - start)
-                if (remaining <= 0 || track.playState != AudioTrack.PLAYSTATE_PLAYING) break
+                if (track.playState != AudioTrack.PLAYSTATE_PLAYING) break
+                if (refill != null && hasReserve) {
+                    val current = track.playbackHeadPosition
+                    if (current != lastHead) {
+                        lastHead = current
+                        feeding = true
+                        hasReserve = refill()
+                        feeding = false
+                    }
+                }
+                // Once decoded PCM runs out, leave one mixer period in the
+                // short queue instead of waiting for a stale volume report.
+                val budget = if (hasReserve) MAX_WAIT_MS else SPLIT_OUTPUT_MS - 42L
+                val remaining = budget - (SystemClock.elapsedRealtime() - start)
+                if (remaining <= 0) break
                 SystemClock.sleep(minOf(remaining, 8L))
             }
-        } catch (_: RuntimeException) {
+        } catch (error: RuntimeException) {
+            if (feeding) throw error
             // Some routes do not implement shapers or are already released.
             clear()
         }

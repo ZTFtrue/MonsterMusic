@@ -254,13 +254,33 @@ internal open class PcmSink(
     private var filling = true
     private val refill = RefillClock()
 
-    // Called before the renderer requests more codec output. While a DSP block
-    // is partially written, retry that exact block without processing it twice.
-    internal fun pumpDecoded(): Boolean {
+    private var pauseWriteError: Exception? = null
+
+    // The playback thread cannot perform its scheduled refill while it waits
+    // for the fade. Submit already decoded PCM now, up to normal backpressure.
+    // pause() cannot report sink errors, so deliver them through render().
+    internal fun refillBeforeFade(): Boolean {
+        if (!splitEnabled() || decoded.empty || pauseWriteError != null) return false
+        try {
+            pumpDecoded(beforeFade = true)
+        } catch (error: AudioSink.WriteException) {
+            pauseWriteError = error
+        } catch (error: AudioSink.InitializationException) {
+            pauseWriteError = error
+        }
+        return !decoded.empty && pauseWriteError == null
+    }
+
+    // A partial write must retry the same DSP block without processing it twice.
+    internal fun pumpDecoded(beforeFade: Boolean = false): Boolean {
+        pauseWriteError?.let {
+            pauseWriteError = null
+            throw it
+        }
         if (decoded.empty) return false
         val nowUs = android.os.SystemClock.elapsedRealtimeNanos() / 1000L
         // Codec availability notifications can arrive well before the next write.
-        if (!filling && splitEnabled() && refill.delayUs(nowUs) > 5_000L) return true
+        if (!beforeFade && !filling && splitEnabled() && refill.delayUs(nowUs) > 5_000L) return true
         val pendingBytes = buffer.remaining()
         var advanced = false
         backedUp = false
@@ -269,8 +289,11 @@ internal open class PcmSink(
             val end = block.limit()
             val offset = block.position() / input.bytesPerFrame
             block.limit(minOf(end, block.position() + input.sampleRate / 50 * input.bytesPerFrame))
-            val consumed = processBlock(block, decoded.timeUs + offset * 1000000L / input.sampleRate, 1)
-            block.limit(end)
+            val consumed = try {
+                processBlock(block, decoded.timeUs + offset * 1000000L / input.sampleRate, 1)
+            } finally {
+                block.limit(end)
+            }
             if (!consumed) {
                 backedUp = true
                 break
@@ -444,6 +467,7 @@ internal open class PcmSink(
 
     override fun flush() {
         sliceStart = -1
+        pauseWriteError = null
         decoded.reset()
         refill.reset()
         backedUp = false
@@ -466,6 +490,7 @@ internal open class PcmSink(
 
     override fun reset() {
         sliceStart = -1
+        pauseWriteError = null
         setSplitSupport(false)
         decoded.reset()
         refill.reset()
