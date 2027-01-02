@@ -46,11 +46,9 @@ fun StudioEqPage(
                     onDisableGraphicEq = {
                         if (musicViewModel.enableEqualizer.value) {
                             musicViewModel.enableEqualizer.value = false
-                            val bundle = Bundle().apply { putBoolean("enable", false) }
-                            musicViewModel.browser?.sendCustomCommand(
-                                MediaCommands.COMMAND_DSP_ENABLE,
-                                bundle
-                            )
+                            musicViewModel.sendCommand(MediaCommands.COMMAND_DSP_ENABLE) {
+                                putBoolean("enable", false)
+                            }
                         }
                     }
                 )

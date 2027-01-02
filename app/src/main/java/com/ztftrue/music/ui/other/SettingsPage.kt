@@ -117,6 +117,7 @@ import com.ztftrue.music.MainActivity
 import com.ztftrue.music.MusicViewModel
 import com.ztftrue.music.PlayMusicWidget
 import com.ztftrue.music.R
+import com.ztftrue.music.ui.public.appTextFieldColors
 import com.ztftrue.music.utils.trackManager.SongsUtils
 import com.ztftrue.music.sqlData.model.ARTIST_TYPE
 import com.ztftrue.music.sqlData.model.FilterFolder
@@ -124,6 +125,7 @@ import com.ztftrue.music.sqlData.model.LYRICS_TYPE
 import com.ztftrue.music.sqlData.model.MainTab
 import com.ztftrue.music.sqlData.model.StorageFolder
 import com.ztftrue.music.sqlData.model.TRACKS_TYPE
+import com.ztftrue.music.ui.public.AppSectionCard
 import com.ztftrue.music.ui.public.BackTopBar
 import com.ztftrue.music.ui.widget.WidgetConfigContent
 import com.ztftrue.music.utils.LyricsSettings.FIRST_EMBEDDED_LYRICS
@@ -830,19 +832,10 @@ fun SettingsPage(
 
 @Composable
 fun SettingsSectionCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            0.5.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth(), content = content)
-    }
+    AppSectionCard(
+        modifier = Modifier.padding(horizontal = 12.dp),
+        content = content
+    )
 }
 
 @Composable
@@ -1698,45 +1691,7 @@ fun ManageAutoPlayDialog(onDismiss: () -> Unit) {
                                             .fillMaxWidth()
                                             .focusRequester(focusRequester)
                                             .background(MaterialTheme.colorScheme.primary),
-                                        colors = TextFieldDefaults.colors(
-                                            errorTextColor = MaterialTheme.colorScheme.primary,
-                                            focusedTextColor = MaterialTheme.colorScheme.primary,
-                                            disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(
-                                                alpha = 0.38f
-                                            ),
-                                            unfocusedTextColor = MaterialTheme.colorScheme.primary,
-                                            focusedContainerColor = MaterialTheme.colorScheme.background,
-                                            unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                                            cursorColor = MaterialTheme.colorScheme.primary,
-                                            errorCursorColor = MaterialTheme.colorScheme.error,
-                                            focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                            unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                                alpha = 0.38f
-                                            ),
-                                            disabledIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                                alpha = 0.12f
-                                            ),
-                                            errorIndicatorColor = MaterialTheme.colorScheme.error,
-                                            disabledLeadingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                                alpha = 0.38f
-                                            ),
-                                            errorLeadingIconColor = MaterialTheme.colorScheme.error,
-                                            disabledTrailingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                                alpha = 0.38f
-                                            ),
-                                            errorTrailingIconColor = MaterialTheme.colorScheme.error,
-                                            focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                            unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                                alpha = 0.38f
-                                            ),
-                                            disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                                alpha = 0.38f
-                                            ),
-                                            errorLabelColor = MaterialTheme.colorScheme.error,
-                                            disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(
-                                                alpha = 0.38f
-                                            )
-                                        ),
+                                        colors = appTextFieldColors(),
                                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                                         suffix = {
                                             Row(

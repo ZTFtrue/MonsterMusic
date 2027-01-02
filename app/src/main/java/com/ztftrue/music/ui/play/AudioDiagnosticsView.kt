@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.ztftrue.music.effects.Studio
 import com.ztftrue.music.play.OutputRateStrategy
+import com.ztftrue.music.ui.public.AppSectionCard
 import kotlinx.coroutines.delay
 import kotlin.math.log10
 
@@ -75,20 +77,7 @@ internal fun AudioDiagnosticsView(
     val bypass = dsp?.bitPerfectMode == true || profile.protection == 0
     val resamplerActive = diag.sourceRate > 0 && diag.appliedOutputRate > 0 && diag.sourceRate != diag.appliedOutputRate
 
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            0.5.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(14.dp)
-    ) {
+    AppSectionCard(contentPadding = PaddingValues(14.dp)) {
         Text(
             text = tr("音频链路诊断 (真实可验证状态)", "Audio Pipeline Diagnostics (Verified)"),
             style = MaterialTheme.typography.titleSmall,
@@ -171,7 +160,6 @@ internal fun AudioDiagnosticsView(
             MeterTile("True Peak", "${fmtDb(truePeakDb)} dBTP", Modifier.weight(1f))
             MeterTile("GR", "%.2f dB".format(gainReductionDb), Modifier.weight(1f))
         }
-    }
     }
 }
 

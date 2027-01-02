@@ -39,9 +39,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import com.ztftrue.music.ui.public.AppSectionCard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import com.ztftrue.music.effects.Studio
@@ -59,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -137,12 +136,9 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
     fun setGraphicEqEnabled(enabled: Boolean) {
         if (musicViewModel.enableEqualizer.value != enabled) {
             musicViewModel.enableEqualizer.value = enabled
-            val bundle = Bundle()
-            bundle.putBoolean("enable", enabled)
-            musicViewModel.browser?.sendCustomCommand(
-                MediaCommands.COMMAND_DSP_ENABLE,
-                bundle
-            )
+            musicViewModel.sendCommand(MediaCommands.COMMAND_DSP_ENABLE) {
+                putBoolean("enable", enabled)
+            }
         }
         if (enabled && studioProfile.enabled) {
             Studio.update(context, studioProfile.copy(enabled = false))
@@ -150,7 +146,7 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
     }
 
     val cardColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.38f)
-    val cardBorder = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f))
+    val cardBorderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f)
     var isSliderDragging by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -161,13 +157,11 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
         modifier = Modifier.fillMaxSize()
     ) {
         items(1) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = cardColor,
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth()
+            AppSectionCard(
+                containerColor = cardColor,
+                borderColor = cardBorderColor,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                 if (musicViewModel.bitPerfectUsbEnable.value && musicViewModel.connectedDacName.value != null) {
                     Card(
                         modifier = Modifier
@@ -271,11 +265,9 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                         OutlinedButton(
                             enabled = musicViewModel.enableEqualizer.value,
                             onClick = {
-                                musicViewModel.browser?.sendCustomCommand(
-                                    MediaCommands.COMMAND_DSP_FLATTEN,
-                                    Bundle().apply {
-                                        putInt("value", 0)
-                                    })
+                                musicViewModel.sendCommand(MediaCommands.COMMAND_DSP_FLATTEN) {
+                                    putInt("value", 0)
+                                }
                                 bands.forEach {
                                     it.value = 0
                                 }
@@ -317,74 +309,30 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                         text = stringResource(R.string.equalizer_type) + ": ",
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable {
-                            if (musicViewModel.equalizerType.intValue != 0) {
-                                musicViewModel.equalizerType.intValue = 0
-                                val bundle = Bundle().apply {
-                                    putInt(MediaCommands.KEY_EQUALIZER_TYPE, 0)
-                                }
-                                musicViewModel.browser?.sendCustomCommand(
-                                    MediaCommands.COMMAND_SET_EQUALIZER_TYPE,
-                                    bundle
-                                )
+                    fun selectEqType(type: Int) {
+                        if (musicViewModel.equalizerType.intValue != type) {
+                            musicViewModel.equalizerType.intValue = type
+                            musicViewModel.sendCommand(MediaCommands.COMMAND_SET_EQUALIZER_TYPE) {
+                                putInt(MediaCommands.KEY_EQUALIZER_TYPE, type)
                             }
                         }
-                    ) {
-                        RadioButton(
-                            selected = musicViewModel.equalizerType.intValue == 0,
-                            onClick = {
-                                musicViewModel.equalizerType.intValue = 0
-                                val bundle = Bundle().apply {
-                                    putInt(MediaCommands.KEY_EQUALIZER_TYPE, 0)
-                                }
-                                musicViewModel.browser?.sendCustomCommand(
-                                    MediaCommands.COMMAND_SET_EQUALIZER_TYPE,
-                                    bundle
-                                )
-                            }
-                        )
-                        Text(
-                            text = stringResource(R.string.equalizer_iir),
-                            modifier = Modifier.padding(start = 2.dp),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable {
-                            if (musicViewModel.equalizerType.intValue != 1) {
-                                musicViewModel.equalizerType.intValue = 1
-                                val bundle = Bundle().apply {
-                                    putInt(MediaCommands.KEY_EQUALIZER_TYPE, 1)
-                                }
-                                musicViewModel.browser?.sendCustomCommand(
-                                    MediaCommands.COMMAND_SET_EQUALIZER_TYPE,
-                                    bundle
-                                )
-                            }
+                    listOf(0 to R.string.equalizer_iir, 1 to R.string.equalizer_fft).forEachIndexed { idx, (eqType, labelRes) ->
+                        if (idx > 0) Spacer(modifier = Modifier.width(16.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { selectEqType(eqType) }
+                        ) {
+                            RadioButton(
+                                selected = musicViewModel.equalizerType.intValue == eqType,
+                                onClick = { selectEqType(eqType) }
+                            )
+                            Text(
+                                text = stringResource(labelRes),
+                                modifier = Modifier.padding(start = 2.dp),
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
                         }
-                    ) {
-                        RadioButton(
-                            selected = musicViewModel.equalizerType.intValue == 1,
-                            onClick = {
-                                musicViewModel.equalizerType.intValue = 1
-                                val bundle = Bundle().apply {
-                                    putInt(MediaCommands.KEY_EQUALIZER_TYPE, 1)
-                                }
-                                musicViewModel.browser?.sendCustomCommand(
-                                    MediaCommands.COMMAND_SET_EQUALIZER_TYPE,
-                                    bundle
-                                )
-                            }
-                        )
-                        Text(
-                            text = stringResource(R.string.equalizer_fft),
-                            modifier = Modifier.padding(start = 2.dp),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
                     }
                 }
 
@@ -415,15 +363,10 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                                     selectedIndex = Utils.custom
                                     musicViewModel.selectedPreset.value = Utils.custom
                                     band.value = tempBandValue[index].floatValue.roundToInt()
-                                    musicViewModel.browser?.sendCustomCommand(
-                                        MediaCommands.COMMAND_DSP_SET_BAND,
-                                        Bundle().apply {
-                                            putInt("index", index)
-                                            putInt(
-                                                "value",
-                                                tempBandValue[index].floatValue.roundToInt()
-                                            )
-                                        })
+                                    musicViewModel.sendCommand(MediaCommands.COMMAND_DSP_SET_BAND) {
+                                        putInt("index", index)
+                                        putInt("value", tempBandValue[index].floatValue.roundToInt())
+                                    }
                                 },
                             )
                             Text(
@@ -527,31 +470,23 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                                         tempBandValue[i].floatValue = v.toFloat()
                                         bands[i] = EqualizerBand(bands[i].id, bands[i].name, v)
                                     }
-                                    musicViewModel.browser?.sendCustomCommand(
-                                        MediaCommands.COMMAND_DSP_SET_BANDS,
-                                        Bundle().apply {
-                                            putIntArray(
-                                                "value",
-                                                value
-                                            )
-                                            putString(MediaCommands.KEY_PRESET, key)
-                                        })
+                                    musicViewModel.sendCommand(MediaCommands.COMMAND_DSP_SET_BANDS) {
+                                        putIntArray("value", value)
+                                        putString(MediaCommands.KEY_PRESET, key)
+                                    }
                                 })
                         }
 
                     }
                 }
             }
-            }
         }
         items(1) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = cardColor,
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth()
+            AppSectionCard(
+                containerColor = cardColor,
+                borderColor = cardBorderColor,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -573,11 +508,9 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                             onCheckedChange = {
                                 enablePreamp.value = it
                                 musicViewModel.enablePreamp.value = it
-                                val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
-                                musicViewModel.browser?.sendCustomCommand(
-                                    MediaCommands.COMMAND_PREAMP_ENABLE,
-                                    bundle
-                                )
+                                musicViewModel.sendCommand(MediaCommands.COMMAND_PREAMP_ENABLE) {
+                                    putBoolean(MediaCommands.KEY_ENABLE, it)
+                                }
                             },
                             modifier = Modifier.scale(0.78f)
                         )
@@ -594,11 +527,9 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                         onClick = {
                             preampGain.floatValue = 0.0f
                             musicViewModel.preampGain.floatValue = 0.0f
-                            val bundle = Bundle().apply { putFloat(MediaCommands.KEY_PREAMP_GAIN, 0.0f) }
-                            musicViewModel.browser?.sendCustomCommand(
-                                MediaCommands.COMMAND_PREAMP_GAIN,
-                                bundle
-                            )
+                            musicViewModel.sendCommand(MediaCommands.COMMAND_PREAMP_GAIN) {
+                                putFloat(MediaCommands.KEY_PREAMP_GAIN, 0.0f)
+                            }
                         }
                     ) {
                         Text(
@@ -622,26 +553,19 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                     steps = if (studioProfile.advanced) 59 else 17,
                     onValueChangeFinished = {
                         musicViewModel.preampGain.floatValue = preampGain.floatValue
-                        val bundle = Bundle().apply {
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_PREAMP_GAIN) {
                             putFloat(MediaCommands.KEY_PREAMP_GAIN, preampGain.floatValue)
                         }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_PREAMP_GAIN,
-                            bundle
-                        )
                     }
                 )
             }
-            }
         }
         items(1) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = cardColor,
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth()
+            AppSectionCard(
+                containerColor = cardColor,
+                borderColor = cardBorderColor,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -657,12 +581,9 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                         onClick = {
                             musicViewModel.equalizerQ.floatValue = Utils.Q
                             equalizerQ.floatValue = Utils.Q
-                            val bundle = Bundle()
-                            bundle.putFloat("Q", musicViewModel.equalizerQ.floatValue)
-                            musicViewModel.browser?.sendCustomCommand(
-                                MediaCommands.COMMAND_CHANGE_Q,
-                                bundle
-                            )
+                            musicViewModel.sendCommand(MediaCommands.COMMAND_CHANGE_Q) {
+                                putFloat("Q", musicViewModel.equalizerQ.floatValue)
+                            }
                         },
                     ) {
                         Text(
@@ -685,12 +606,9 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                     steps = 36,
                     onValueChangeFinished = {
                         musicViewModel.equalizerQ.floatValue = equalizerQ.floatValue
-                        val bundle = Bundle()
-                        bundle.putFloat("Q", musicViewModel.equalizerQ.floatValue)
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_CHANGE_Q,
-                            bundle
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_CHANGE_Q) {
+                            putFloat("Q", musicViewModel.equalizerQ.floatValue)
+                        }
                     },
                 )
                 if (equalizerQ.floatValue < 2.0f) {
@@ -699,7 +617,6 @@ fun EqualizerView(musicViewModel: MusicViewModel) {
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-            }
             }
         }
     }

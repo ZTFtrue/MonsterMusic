@@ -58,6 +58,7 @@ import com.ztftrue.music.MainActivity
 import com.ztftrue.music.MusicViewModel
 import com.ztftrue.music.R
 import com.ztftrue.music.Router
+import com.ztftrue.music.ui.public.MenuActionRow
 import com.ztftrue.music.play.manager.MediaCommands
 import com.ztftrue.music.utils.SharedPreferencesUtils
 import com.ztftrue.music.utils.Utils
@@ -134,35 +135,19 @@ fun DrawMenu(
                     alignment = Alignment.Center
                 )
             }
-            Box(
-                modifier = Modifier
-                    .width(drawerWidth)
-                    .height(50.dp)
-                    .padding(0.dp)
-                    .drawBehind {
-                        drawLine(
-                            color = color,
-                            start = Offset(0f, size.height - 1.dp.toPx()),
-                            end = Offset(size.width, size.height - 1.dp.toPx()),
-                            strokeWidth = 1.dp.toPx()
-                        )
+            MenuActionRow(
+                text = stringResource(R.string.settings),
+                onClick = {
+                    scope.launch {
+                        drawerState.close()
                     }
-                    .clickable {
-                        scope.launch {
-                            drawerState.close()
-                        }
-                        navController.add(
-                            Router.SettingsPage
-                        )
-                    },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = stringResource(R.string.settings),
-                    Modifier.padding(start = 10.dp),
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
+                    navController.add(
+                        Router.SettingsPage
+                    )
+                },
+                modifier = Modifier.width(drawerWidth),
+                dividerColor = color,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -208,59 +193,26 @@ fun DrawMenu(
                     showFeedBackDialog = false
                 }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .drawBehind {
-                        drawLine(
-                            color = color,
-                            start = Offset(0f, size.height - 1.dp.toPx()),
-                            end = Offset(size.width, size.height - 1.dp.toPx()),
-                            strokeWidth = 1.dp.toPx()
-                        )
+            MenuActionRow(
+                text = stringResource(R.string.feedback),
+                onClick = {
+                    scope.launch {
+                        drawerState.close()
                     }
-                    .clickable {
-                        scope.launch {
-                            drawerState.close()
-                        }
-                        showFeedBackDialog = true
-                    },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = stringResource(R.string.feedback),
-                    Modifier.padding(start = 10.dp),
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .padding(0.dp)
-                    .drawBehind {
-                        drawLine(
-                            color = color,
-                            start = Offset(0f, size.height - 1.dp.toPx()),
-                            end = Offset(size.width, size.height - 1.dp.toPx()),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-                    .clickable {
-                        Utils.openBrowser(
-                            "https://discord.gg/R9YbH9TBbJ",
-                            context
-                        )
-                    },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = stringResource(R.string.join_discord),
-                    Modifier.padding(start = 10.dp),
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
+                    showFeedBackDialog = true
+                },
+                dividerColor = color,
+            )
+            MenuActionRow(
+                text = stringResource(R.string.join_discord),
+                onClick = {
+                    Utils.openBrowser(
+                        "https://discord.gg/R9YbH9TBbJ",
+                        context
+                    )
+                },
+                dividerColor = color,
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -282,100 +234,47 @@ fun DrawMenu(
                 )
             }
             androidx.compose.material3.HorizontalDivider(color = color)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .drawBehind {
-                        drawLine(
-                            color = color,
-                            start = Offset(0f, size.height - 1.dp.toPx()),
-                            end = Offset(size.width, size.height - 1.dp.toPx()),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-                    .clickable {
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_APP_EXIT,
-                            Bundle.EMPTY
-                        )
-                        activity.finishAndRemoveTask() // 关闭应用
-                    },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = stringResource(R.string.exit_app), Modifier.padding(start = 10.dp),
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .drawBehind {
-                        drawLine(
-                            color = color,
-                            start = Offset(0f, size.height - 1.dp.toPx()),
-                            end = Offset(size.width, size.height - 1.dp.toPx()),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-                    .clickable {
-                        val url =
-                            "https://github.com/ZTFtrue/MonsterMusic/blob/master/I_need_your_help.md"
-                        val intent = CustomTabsIntent
-                            .Builder()
-                            .build()
-                        intent.launchUrl(context, url.toUri())
-                    },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = stringResource(R.string.i_need_your_help),
-                    Modifier.padding(start = 10.dp),
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .drawBehind {
-                        drawLine(
-                            color = color,
-                            start = Offset(0f, size.height - 1.dp.toPx()),
-                            end = Offset(size.width, size.height - 1.dp.toPx()),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-                    .clickable {
-                        musicViewModel.refreshAllTracks(context)
-                    },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp)
-                ) {
-                    Text(
-                        text = if (musicViewModel.isRefreshing.value)
-                            stringResource(R.string.refreshing_tracks)
-                        else
-                            stringResource(R.string.refresh_tracks),
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    if (musicViewModel.isRefreshing.value) {
+            MenuActionRow(
+                text = stringResource(R.string.exit_app),
+                onClick = {
+                    musicViewModel.sendCommand(MediaCommands.COMMAND_APP_EXIT)
+                    activity.finishAndRemoveTask() // 关闭应用
+                },
+                dividerColor = color,
+            )
+            MenuActionRow(
+                text = stringResource(R.string.i_need_your_help),
+                onClick = {
+                    val url =
+                        "https://github.com/ZTFtrue/MonsterMusic/blob/master/I_need_your_help.md"
+                    val intent = CustomTabsIntent
+                        .Builder()
+                        .build()
+                    intent.launchUrl(context, url.toUri())
+                },
+                dividerColor = color,
+            )
+            MenuActionRow(
+                text = if (musicViewModel.isRefreshing.value)
+                    stringResource(R.string.refreshing_tracks)
+                else
+                    stringResource(R.string.refresh_tracks),
+                onClick = {
+                    musicViewModel.refreshAllTracks(context)
+                },
+                dividerColor = color,
+                trailingContent = if (musicViewModel.isRefreshing.value) {
+                    {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
                             strokeWidth = 2.dp,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                }
-            }
+                } else {
+                    null
+                },
+            )
             Spacer(modifier = Modifier.height(20.dp))
         }
 
@@ -436,63 +335,29 @@ fun FeedBackDialog(onDismiss: () -> Unit) {
                         .weight(1f, fill = false)
                 ) {
                     items(1) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .padding(0.dp)
-                                .drawBehind {
-                                    drawLine(
-                                        color = color,
-                                        start = Offset(0f, size.height - 1.dp.toPx()),
-                                        end = Offset(size.width, size.height - 1.dp.toPx()),
-                                        strokeWidth = 1.dp.toPx()
-                                    )
-                                }
-                                .clickable {
-                                    onConfirmation()
-                                    Utils.openBrowser(
-                                        "https://github.com/ZTFtrue/MonsterMusic/issues",
-                                        context
-                                    )
-                                },
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Text(
-                                text = stringResource(R.string.to_github),
-                                Modifier.padding(start = 10.dp),
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .padding(0.dp)
-                                .drawBehind {
-                                    drawLine(
-                                        color = color,
-                                        start = Offset(0f, size.height - 1.dp.toPx()),
-                                        end = Offset(size.width, size.height - 1.dp.toPx()),
-                                        strokeWidth = 1.dp.toPx()
-                                    )
-                                }
-                                .clickable {
-                                    onConfirmation()
-                                    Utils.sendEmail(
-                                        "ztftrue@gmail.com",
-                                        feedbackSubject,
-                                        context
-                                    )
-                                },
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Text(
-                                text = stringResource(R.string.send_email),
-                                Modifier.padding(start = 10.dp),
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
+                        MenuActionRow(
+                            text = stringResource(R.string.to_github),
+                            onClick = {
+                                onConfirmation()
+                                Utils.openBrowser(
+                                    "https://github.com/ZTFtrue/MonsterMusic/issues",
+                                    context
+                                )
+                            },
+                            dividerColor = color,
+                        )
+                        MenuActionRow(
+                            text = stringResource(R.string.send_email),
+                            onClick = {
+                                onConfirmation()
+                                Utils.sendEmail(
+                                    "ztftrue@gmail.com",
+                                    feedbackSubject,
+                                    context
+                                )
+                            },
+                            dividerColor = color,
+                        )
                     }
                 }
                 Row(

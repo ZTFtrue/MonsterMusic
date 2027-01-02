@@ -145,8 +145,7 @@ import com.ztftrue.music.play.MediaItemUtils
 import com.ztftrue.music.play.manager.MediaCommands
 import com.ztftrue.music.sqlData.model.DictionaryApp
 import com.ztftrue.music.sqlData.model.MusicItem
-import com.ztftrue.music.ui.public.AddMusicToPlayListDialog
-import com.ztftrue.music.ui.public.CreatePlayListDialog
+import com.ztftrue.music.ui.public.TrackPlaylistPickerDialogs
 import com.ztftrue.music.ui.public.DeleteTip
 import com.ztftrue.music.ui.public.OperateDialog
 import com.ztftrue.music.ui.public.SaveProcessedAudioDialog
@@ -407,42 +406,13 @@ fun PlayingPage(
             }
         )
     }
-    if (showAddPlayListDialog) {
-        if (music != null) {
-            AddMusicToPlayListDialog(
-                musicViewModel,
-                music,
-                onDismiss = { playListId, removeDuplicate ->
-                    showAddPlayListDialog = false
-                    if (playListId != null) {
-                        if (playListId == -1L) {
-                            showCreatePlayListDialog = true
-                        } else {
-                            val musics = java.util.ArrayList<MusicItem>(1)
-                            musics.add(music)
-                            if (PlaylistManager.addMusicsToPlaylist(
-                                    context,
-                                    playListId,
-                                    musics,
-                                    removeDuplicate
-                                )
-                            ) {
-                                SongsUtils.refreshPlaylist(musicViewModel)
-                            }
-                        }
-                    }
-                })
-        }
-    }
-    if (showCreatePlayListDialog) {
-        CreatePlayListDialog(onDismiss = {
-            showCreatePlayListDialog = false
-            if (!it.isNullOrEmpty()) {
-                if (music != null) {
-                    Utils.createPlayListAddTrack(it, context, music, musicViewModel, false)
-                }
-            }
-        })
+    if (music != null) {
+        TrackPlaylistPickerDialogs(
+            musicViewModel = musicViewModel,
+            show = showAddPlayListDialog,
+            onDismiss = { showAddPlayListDialog = false },
+            music = music
+        )
     }
     var popupWindow by remember {
         mutableStateOf(false)
@@ -1687,7 +1657,7 @@ fun PlayingPage(
                                         IconButton(onClick = {
                                             musicViewModel.enableShuffleModel.value =
                                                 !musicViewModel.enableShuffleModel.value
-                                            val args = Bundle().apply {
+                                            musicViewModel.sendCommand(MediaCommands.COMMAND_SMART_SHUFFLE) {
                                                 putBoolean("queue", true)
                                                 putBoolean(
                                                     "enable",
@@ -1701,10 +1671,6 @@ fun PlayingPage(
                                                     )
                                                 }
                                             }
-                                            musicViewModel.browser?.sendCustomCommand(
-                                                MediaCommands.COMMAND_SMART_SHUFFLE,
-                                                args
-                                            )
                                         }) {
                                             Icon(
                                                 imageVector = if (musicViewModel.enableShuffleModel.value) Icons.Outlined.Shuffle else Icons.Outlined.Shuffle,

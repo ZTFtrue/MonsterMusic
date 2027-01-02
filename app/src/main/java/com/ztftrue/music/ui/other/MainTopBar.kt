@@ -89,8 +89,10 @@ import com.ztftrue.music.play.MediaItemUtils
 import com.ztftrue.music.play.PlayUtils
 import com.ztftrue.music.sqlData.model.MusicItem
 import com.ztftrue.music.ui.public.SortSelectionPopup
-import com.ztftrue.music.ui.public.AddMusicToPlayListDialog
+import com.ztftrue.music.ui.public.VolumeControlPopup
+import com.ztftrue.music.ui.public.ActionPopup
 import com.ztftrue.music.ui.public.CreatePlayListDialog
+import com.ztftrue.music.ui.public.TracksPlaylistPickerDialogs
 import com.ztftrue.music.ui.public.QueueOperateDialog
 import com.ztftrue.music.ui.public.SleepTimeDialog
 import com.ztftrue.music.utils.CustomSlider
@@ -134,88 +136,7 @@ fun MainTopBar(
         Icons.AutoMirrored.Outlined.VolumeUp
     }
     if (popupVolumeWindow) {
-        Popup(
-            // on below line we are adding
-            // alignment and properties.
-            alignment = Alignment.TopCenter,
-            properties = PopupProperties(),
-            offset = IntOffset(
-                0.dp.toPx(),
-                40.dp.toPx()
-            ),
-            onDismissRequest = {
-                popupVolumeWindow = false
-            }
-        ) {
-            val windowInfo = LocalWindowInfo.current
-            val density = LocalDensity.current
-            val containerWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
-            Column(
-                modifier = Modifier
-                    .width(containerWidthDp - 20.dp)
-                    .padding(top = 5.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.background,
-                        RoundedCornerShape(10.dp)
-                    )
-                    .border(
-                        1.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        RoundedCornerShape(10.dp)
-                    )
-            ) {
-                LazyColumn(
-                    contentPadding = PaddingValues(5.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    item {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            CustomSlider(
-                                modifier = Modifier
-                                    .semantics { contentDescription = "Slider" },
-                                value = musicViewModel.volume.intValue.toFloat(),
-                                onValueChange = {
-                                    musicViewModel.volume.intValue =
-                                        it.roundToLong().toInt()
-                                },
-                                valueRange = 0f..100f,
-                                steps = 100,
-                                onValueChangeFinished = {
-                                    musicViewModel.browser?.setVolume(
-                                        musicViewModel.volume.intValue.toFloat() / 100
-                                    )
-                                },
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 10.dp, end = 0.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = buildString {
-                                        append(musicViewModel.volume.intValue.toString())
-                                        append("%")
-                                    },
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                IconButton(onClick = { popupVolumeWindow = false }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = stringResource(R.string.content_description_remove_folder),
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape),
-                                        tint = MaterialTheme.colorScheme.onBackground
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        VolumeControlPopup(musicViewModel = musicViewModel, onDismiss = { popupVolumeWindow = false })
     }
     Column {
         if (showSleepDialog) {
@@ -379,10 +300,7 @@ fun MainTopBar(
             QueueOperateDialog(onDismiss = {
                 showDialogForQueue = false
                 if (it == OperateType.ClearQueue) {
-                    musicViewModel.browser?.sendCustomCommand(
-                        MediaCommands.COMMAND_CLEAR_QUEUE,
-                        Bundle.EMPTY
-                    )
+                    musicViewModel.sendCommand(MediaCommands.COMMAND_CLEAR_QUEUE)
                     musicViewModel.musicQueue.clear()
                     musicViewModel.currentPlay.value = null
                     musicViewModel.playListCurrent.value = null
@@ -392,152 +310,49 @@ fun MainTopBar(
                 }
             })
         }
-        if (showAddPlayListDialog) {
-            AddMusicToPlayListDialog(musicViewModel, null) { playListId, removeDuplicate ->
-                showAddPlayListDialog = false
-                if (playListId != null) {
-                    if (playListId == -1L) {
-                        showCreatePlayListDialogForQueue = true
-                    } else {
-                        val ids =
-                            ArrayList<MusicItem>(musicViewModel.musicQueue.size)
-                        musicViewModel.musicQueue.forEach {
-                            ids.add(it)
-                        }
-                        if (PlaylistManager.addMusicsToPlaylist(
-                                context,
-                                playListId,
-                                ids,
-                                removeDuplicate
-                            )
-                        ) {
-                            SongsUtils.refreshPlaylist(musicViewModel)
-                        }
-
-                    }
-                }
-            }
-        }
-        if (showCreatePlayListDialogForQueue) {
-            CreatePlayListDialog(
-                onDismiss = { playListName ->
-                    showCreatePlayListDialogForQueue = false
-                    if (!playListName.isNullOrEmpty()) {
-                        val ids =
-                            ArrayList<MusicItem>(musicViewModel.musicQueue.size)
-                        musicViewModel.musicQueue.forEach {
-                            ids.add(it)
-                        }
-                        val idPlayList =
-                            PlaylistManager.createPlaylist(
-                                context,
-                                playListName, ids, false
-                            )
-                        if (idPlayList != null) {
-                            musicViewModel.browser?.sendCustomCommand(
-                                MediaCommands.COMMAND_PlAY_LIST_CHANGE,
-                                Bundle().apply {},
-                            )
-                        } else {
-                            Toast.makeText(
-                                context,
-                                R.string.create_failed,
-                                Toast.LENGTH_SHORT
-                            )
-                                .show()
-                        }
-                    }
-                })
-        }
+        TracksPlaylistPickerDialogs(
+            musicViewModel = musicViewModel,
+            show = showAddPlayListDialog,
+            onDismiss = { showAddPlayListDialog = false },
+            tracks = musicViewModel.musicQueue
+        )
         if (showOperateDialog) {
-            Popup(
-                // on below line we are adding
-                // alignment and properties.
-                alignment = Alignment.TopEnd,
-                properties = PopupProperties(),
-                offset = IntOffset(
-                    -100.dp.toPx(),
-                    50.dp.toPx()
-                ),
-                onDismissRequest = {
-                    showOperateDialog = false
-                }
+            ActionPopup(
+                offset = IntOffset(-100.dp.toPx(), 50.dp.toPx()),
+                onDismiss = { showOperateDialog = false }
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .wrapContentSize()
-                        .padding(top = 5.dp)
-                        .background(
-                            color = MaterialTheme.colorScheme.background,
-                            RoundedCornerShape(10.dp)
-                        )
-                        .border(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                            RoundedCornerShape(10.dp)
-                        )
-                ) {
-                    LazyColumn(
-                        contentPadding = PaddingValues(5.dp),
-                        modifier = Modifier
-                    ) {
-                        item {
-                            if (musicViewModel.mainTabList[pagerState.currentPage].type == PlayListType.PlayLists) {
-                                IconButton(modifier = Modifier.semantics {
-                                    contentDescription = "Add PlayList"
-                                }, onClick = {
-                                    showOperateDialog = false
-                                    showCreatePlayListDialog = true
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = "Add PlayList",
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            if (!PlayUtils.sortFiledMap[musicViewModel.mainTabList[pagerState.currentPage].type.name].isNullOrEmpty()) {
-                                IconButton(
-                                    modifier = Modifier.width(50.dp), onClick = {
-                                        showOperateDialog = false
-                                        showSortDialog = true
-                                    }) {
-                                    Text(
-                                        text = stringResource(R.string.sort),
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    )
-                                }
-                            }
-
-                        }
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.wrapContentSize()
-                    ) {
-                        IconButton(
-                            modifier = Modifier.width(50.dp),
-                            onClick = {
-                                showOperateDialog = false
-                            }) {
+                item {
+                    if (musicViewModel.mainTabList[pagerState.currentPage].type == PlayListType.PlayLists) {
+                        IconButton(modifier = Modifier.semantics {
+                            contentDescription = "Add PlayList"
+                        }, onClick = {
+                            showOperateDialog = false
+                            showCreatePlayListDialog = true
+                        }) {
                             Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close display set popup",
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add PlayList",
                                 modifier = Modifier
                                     .size(30.dp)
                                     .clip(CircleShape),
-                                tint = MaterialTheme.colorScheme.onBackground
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-
+                }
+                item {
+                    if (!PlayUtils.sortFiledMap[musicViewModel.mainTabList[pagerState.currentPage].type.name].isNullOrEmpty()) {
+                        IconButton(
+                            modifier = Modifier.width(50.dp), onClick = {
+                                showOperateDialog = false
+                                showSortDialog = true
+                            }) {
+                            Text(
+                                text = stringResource(R.string.sort),
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                    }
                 }
             }
         }

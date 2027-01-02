@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -128,35 +127,7 @@ fun CreatePlayListDialog(
                         suffix = {
 //                            Text("")
                         },
-                        colors = TextFieldDefaults.colors(
-                            errorTextColor = MaterialTheme.colorScheme.primary,
-                            focusedTextColor = MaterialTheme.colorScheme.primary,
-                            disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                            unfocusedTextColor = MaterialTheme.colorScheme.primary,
-                            focusedContainerColor = MaterialTheme.colorScheme.background,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                            cursorColor = MaterialTheme.colorScheme.primary,
-                            errorCursorColor = MaterialTheme.colorScheme.error,
-                            focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                            unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                            disabledIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                            errorIndicatorColor = MaterialTheme.colorScheme.error,
-                            disabledLeadingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                alpha = 0.38f
-                            ),
-                            errorLeadingIconColor = MaterialTheme.colorScheme.error,
-                            disabledTrailingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                alpha = 0.38f
-                            ),
-                            errorTrailingIconColor = MaterialTheme.colorScheme.error,
-                            focusedLabelColor = MaterialTheme.colorScheme.primary,
-                            unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                            disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                            errorLabelColor = MaterialTheme.colorScheme.error,
-                            disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(
-                                alpha = 0.38f
-                            )
-                        ),
+                        colors = appTextFieldColors(),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                     )
 
@@ -290,35 +261,7 @@ fun RenamePlayListDialog(
                             .padding(bottom = 16.dp),
                         suffix = {
                         },
-                        colors = TextFieldDefaults.colors(
-                            errorTextColor = MaterialTheme.colorScheme.primary,
-                            focusedTextColor = MaterialTheme.colorScheme.primary,
-                            disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                            unfocusedTextColor = MaterialTheme.colorScheme.primary,
-                            focusedContainerColor = MaterialTheme.colorScheme.background,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                            cursorColor = MaterialTheme.colorScheme.primary,
-                            errorCursorColor = MaterialTheme.colorScheme.error,
-                            focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                            unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                            disabledIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                            errorIndicatorColor = MaterialTheme.colorScheme.error,
-                            disabledLeadingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                alpha = 0.38f
-                            ),
-                            errorLeadingIconColor = MaterialTheme.colorScheme.error,
-                            disabledTrailingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                alpha = 0.38f
-                            ),
-                            errorTrailingIconColor = MaterialTheme.colorScheme.error,
-                            focusedLabelColor = MaterialTheme.colorScheme.primary,
-                            unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                            disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                            errorLabelColor = MaterialTheme.colorScheme.error,
-                            disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(
-                                alpha = 0.38f
-                            )
-                        ),
+                        colors = appTextFieldColors(),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                     )
 
@@ -656,30 +599,11 @@ fun AddMusicToPlayListDialog(
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .padding(0.dp)
-                        .drawBehind {
-                            drawLine(
-                                color = color,
-                                start = Offset(0f, size.height - 1.dp.toPx()),
-                                end = Offset(size.width, size.height - 1.dp.toPx()),
-                                strokeWidth = 1.dp.toPx()
-                            )
-                        }
-                        .clickable {
-                            onDis()
-                        },
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Text(
-                        text = stringResource(R.string.cancel),
-                        Modifier.padding(start = 10.dp),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                }
+                MenuActionRow(
+                    text = stringResource(R.string.cancel),
+                    onClick = { onDis() },
+                    dividerColor = color,
+                )
             }
         }
     )

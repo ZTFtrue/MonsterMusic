@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ztftrue.music.MusicViewModel
 import com.ztftrue.music.R
+import com.ztftrue.music.ui.public.AppSectionCard
 import com.ztftrue.music.utils.AudioPathHelper
 import com.ztftrue.music.utils.Utils
 import org.jaudiotagger.tag.FieldKey
@@ -207,10 +209,7 @@ fun AudioChainView(
     )
 
     val cardColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.36f)
-    val cardBorder = BorderStroke(
-        0.5.dp,
-        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f)
-    )
+    val cardBorderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f)
     val specBadges = listOf(formatName, bitDepth, sampleRateStr, bitrateStr, channelsStr)
         .filter { it.isNotBlank() && it != "Unknown" }
 
@@ -219,17 +218,11 @@ fun AudioChainView(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         stages.forEachIndexed { index, stage ->
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = cardColor,
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth()
+            AppSectionCard(
+                containerColor = cardColor,
+                borderColor = cardBorderColor,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -301,7 +294,6 @@ fun AudioChainView(
                             }
                         }
                     }
-                }
             }
         }
     }

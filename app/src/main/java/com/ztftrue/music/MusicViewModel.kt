@@ -42,6 +42,7 @@ import com.ztftrue.music.sqlData.model.Auxr
 import com.ztftrue.music.sqlData.model.ARTIST_TYPE
 import com.ztftrue.music.sqlData.model.DictionaryApp
 import com.ztftrue.music.sqlData.model.FilterFolder
+import androidx.media3.session.SessionCommand
 import com.ztftrue.music.sqlData.model.GENRE_TYPE
 import com.ztftrue.music.sqlData.model.LYRICS_TYPE
 import com.ztftrue.music.sqlData.model.MainTab
@@ -2065,34 +2066,37 @@ class MusicViewModel : ViewModel() {
         SharedPreferencesUtils.saveDecoderMode(context, mode)
     }
 
+    fun sendCommand(command: SessionCommand, block: (Bundle.() -> Unit)? = null) {
+        val bundle = Bundle()
+        block?.invoke(bundle)
+        browser?.sendCustomCommand(command, bundle)
+    }
+
     fun setReplayGainConfig(context: Context, mode: Int, preampDb: Float) {
         replayGainMode.intValue = mode
         replayGainPreampDb.floatValue = preampDb.coerceIn(-12.0f, 12.0f)
         SharedPreferencesUtils.saveReplayGainMode(context, mode)
         SharedPreferencesUtils.saveReplayGainPreampDb(context, replayGainPreampDb.floatValue)
-        val bundle = Bundle().apply {
+        sendCommand(MediaCommands.COMMAND_UPDATE_REPLAYGAIN) {
             putInt(MediaCommands.KEY_REPLAYGAIN_MODE, mode)
             putFloat(MediaCommands.KEY_REPLAYGAIN_PREAMP, replayGainPreampDb.floatValue)
         }
-        browser?.sendCustomCommand(MediaCommands.COMMAND_UPDATE_REPLAYGAIN, bundle)
     }
 
     fun setGaplessPlayback(context: Context, enabled: Boolean) {
         gaplessPlaybackEnable.value = enabled
         SharedPreferencesUtils.saveGaplessPlayback(context, enabled)
-        val bundle = Bundle().apply {
+        sendCommand(MediaCommands.COMMAND_UPDATE_GAPLESS) {
             putBoolean(MediaCommands.KEY_GAPLESS_ENABLE, enabled)
         }
-        browser?.sendCustomCommand(MediaCommands.COMMAND_UPDATE_GAPLESS, bundle)
     }
 
     fun setBitPerfectUsbEnable(context: Context, enable: Boolean) {
         bitPerfectUsbEnable.value = enable
         SharedPreferencesUtils.saveBitPerfectUsbEnabled(context, enable)
-        val bundle = Bundle().apply {
+        sendCommand(MediaCommands.COMMAND_SET_BIT_PERFECT_ENABLE) {
             putBoolean(MediaCommands.KEY_BIT_PERFECT_ENABLE, enable)
         }
-        browser?.sendCustomCommand(MediaCommands.COMMAND_SET_BIT_PERFECT_ENABLE, bundle)
     }
 
     fun applyBitPerfectBundle(resultData: Bundle) {

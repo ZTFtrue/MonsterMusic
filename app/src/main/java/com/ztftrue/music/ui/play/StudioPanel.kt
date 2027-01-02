@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.ztftrue.music.effects.*
+import com.ztftrue.music.ui.public.AppSectionCard
 import kotlinx.coroutines.*
 import kotlin.math.*
 
@@ -135,7 +136,6 @@ internal fun StudioPanel(
     }
     val raw = p.protection == 0 || bypassed
 
-    val cardBorder = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
     val cardColor = MaterialTheme.colorScheme.surface
 
     Column(
@@ -145,14 +145,13 @@ internal fun StudioPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 1. Header & Quick Controls Card
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
+        AppSectionCard(
             shape = RoundedCornerShape(14.dp),
-            color = cardColor,
-            border = cardBorder
+            containerColor = cardColor,
+            contentPadding = PaddingValues(14.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val status = when {
@@ -212,7 +211,7 @@ internal fun StudioPanel(
                         }
                     }
                 }
-                if (!embeddedTab && !show) return@Surface
+                if (!embeddedTab && !show) return@AppSectionCard
 
                 // Live device & metering summary
                 var meter by remember { mutableStateOf("") }
@@ -311,14 +310,13 @@ internal fun StudioPanel(
 
         // 2. Parametric EQ Curve & Band Editor Card
         if (p.enabled && !raw) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
+            AppSectionCard(
                 shape = RoundedCornerShape(14.dp),
-                color = cardColor,
-                border = cardBorder
+                containerColor = cardColor,
+                contentPadding = PaddingValues(14.dp)
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val span = if (p.advanced) 24f else 6f
@@ -556,14 +554,13 @@ internal fun StudioPanel(
 
         // 3. Peak Protection (Advanced)
         if (p.advanced) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
+            AppSectionCard(
                 shape = RoundedCornerShape(14.dp),
-                color = cardColor,
-                border = cardBorder
+                containerColor = cardColor,
+                contentPadding = PaddingValues(14.dp)
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -586,14 +583,13 @@ internal fun StudioPanel(
         }
 
         // 4. Output, Crossfade & Diagnostics
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
+        AppSectionCard(
             shape = RoundedCornerShape(14.dp),
-            color = cardColor,
-            border = cardBorder
+            containerColor = cardColor,
+            contentPadding = PaddingValues(14.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 var outputExpanded by rememberSaveable { mutableStateOf(embeddedTab) }
@@ -656,14 +652,13 @@ internal fun StudioPanel(
         }
 
         // 5. Headphone Profiles Card
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
+        AppSectionCard(
             shape = RoundedCornerShape(14.dp),
-            color = cardColor,
-            border = cardBorder
+            containerColor = cardColor,
+            contentPadding = PaddingValues(14.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(tr("耳机预设", "Headphone profiles"), style = MaterialTheme.typography.titleSmall)

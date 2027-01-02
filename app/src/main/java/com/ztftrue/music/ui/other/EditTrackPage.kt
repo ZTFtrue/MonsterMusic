@@ -66,6 +66,7 @@ import com.ztftrue.music.R
 import com.ztftrue.music.play.manager.MediaCommands
 import com.ztftrue.music.sqlData.model.MusicItem
 import com.ztftrue.music.ui.public.BackButton
+import com.ztftrue.music.ui.public.appTextFieldColors
 import com.ztftrue.music.utils.Utils
 import com.ztftrue.music.utils.trackManager.TracksManager
 import kotlinx.coroutines.Dispatchers
@@ -336,45 +337,7 @@ fun EditTrackPage(
                             modifier = Modifier
                                 .fillMaxWidth(1f)
                                 .focusRequester(focusRequester),
-                            colors = TextFieldDefaults.colors(
-                                errorTextColor = MaterialTheme.colorScheme.primary,
-                                focusedTextColor = MaterialTheme.colorScheme.primary,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                unfocusedTextColor = MaterialTheme.colorScheme.primary,
-                                focusedContainerColor = MaterialTheme.colorScheme.background,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                                cursorColor = MaterialTheme.colorScheme.primary,
-                                errorCursorColor = MaterialTheme.colorScheme.error,
-                                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.12f
-                                ),
-                                errorIndicatorColor = MaterialTheme.colorScheme.error,
-                                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLeadingIconColor = MaterialTheme.colorScheme.error,
-                                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorTrailingIconColor = MaterialTheme.colorScheme.error,
-                                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLabelColor = MaterialTheme.colorScheme.error,
-                                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                )
-                            ),
+                            colors = appTextFieldColors(),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                         )
                     }
@@ -409,45 +372,7 @@ fun EditTrackPage(
                             modifier = Modifier
                                 .fillMaxWidth(1f)
                                 .focusRequester(focusRequester),
-                            colors = TextFieldDefaults.colors(
-                                errorTextColor = MaterialTheme.colorScheme.primary,
-                                focusedTextColor = MaterialTheme.colorScheme.primary,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                unfocusedTextColor = MaterialTheme.colorScheme.primary,
-                                focusedContainerColor = MaterialTheme.colorScheme.background,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                                cursorColor = MaterialTheme.colorScheme.primary,
-                                errorCursorColor = MaterialTheme.colorScheme.error,
-                                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.12f
-                                ),
-                                errorIndicatorColor = MaterialTheme.colorScheme.error,
-                                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLeadingIconColor = MaterialTheme.colorScheme.error,
-                                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorTrailingIconColor = MaterialTheme.colorScheme.error,
-                                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLabelColor = MaterialTheme.colorScheme.error,
-                                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                )
-                            ),
+                            colors = appTextFieldColors(),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                         )
                     }
@@ -482,45 +407,7 @@ fun EditTrackPage(
                             modifier = Modifier
                                 .fillMaxWidth(1f)
                                 .focusRequester(focusRequester),
-                            colors = TextFieldDefaults.colors(
-                                errorTextColor = MaterialTheme.colorScheme.primary,
-                                focusedTextColor = MaterialTheme.colorScheme.primary,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                unfocusedTextColor = MaterialTheme.colorScheme.primary,
-                                focusedContainerColor = MaterialTheme.colorScheme.background,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                                cursorColor = MaterialTheme.colorScheme.primary,
-                                errorCursorColor = MaterialTheme.colorScheme.error,
-                                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.12f
-                                ),
-                                errorIndicatorColor = MaterialTheme.colorScheme.error,
-                                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLeadingIconColor = MaterialTheme.colorScheme.error,
-                                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorTrailingIconColor = MaterialTheme.colorScheme.error,
-                                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLabelColor = MaterialTheme.colorScheme.error,
-                                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                )
-                            ),
+                            colors = appTextFieldColors(),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                         )
                     }
@@ -555,45 +442,7 @@ fun EditTrackPage(
                             modifier = Modifier
                                 .fillMaxWidth(1f)
                                 .focusRequester(focusRequester),
-                            colors = TextFieldDefaults.colors(
-                                errorTextColor = MaterialTheme.colorScheme.primary,
-                                focusedTextColor = MaterialTheme.colorScheme.primary,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                unfocusedTextColor = MaterialTheme.colorScheme.primary,
-                                focusedContainerColor = MaterialTheme.colorScheme.background,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                                cursorColor = MaterialTheme.colorScheme.primary,
-                                errorCursorColor = MaterialTheme.colorScheme.error,
-                                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.12f
-                                ),
-                                errorIndicatorColor = MaterialTheme.colorScheme.error,
-                                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLeadingIconColor = MaterialTheme.colorScheme.error,
-                                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorTrailingIconColor = MaterialTheme.colorScheme.error,
-                                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLabelColor = MaterialTheme.colorScheme.error,
-                                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                )
-                            ),
+                            colors = appTextFieldColors(),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                         )
                     }
@@ -629,45 +478,7 @@ fun EditTrackPage(
                             modifier = Modifier
                                 .fillMaxWidth(1f)
                                 .focusRequester(focusRequester),
-                            colors = TextFieldDefaults.colors(
-                                errorTextColor = MaterialTheme.colorScheme.primary,
-                                focusedTextColor = MaterialTheme.colorScheme.primary,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                unfocusedTextColor = MaterialTheme.colorScheme.primary,
-                                focusedContainerColor = MaterialTheme.colorScheme.background,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                                cursorColor = MaterialTheme.colorScheme.primary,
-                                errorCursorColor = MaterialTheme.colorScheme.error,
-                                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.12f
-                                ),
-                                errorIndicatorColor = MaterialTheme.colorScheme.error,
-                                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLeadingIconColor = MaterialTheme.colorScheme.error,
-                                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorTrailingIconColor = MaterialTheme.colorScheme.error,
-                                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLabelColor = MaterialTheme.colorScheme.error,
-                                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                )
-                            ),
+                            colors = appTextFieldColors(),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                         )
                     }
@@ -696,45 +507,7 @@ fun EditTrackPage(
                             modifier = Modifier
                                 .fillMaxWidth(1f)
                                 .focusRequester(focusRequester),
-                            colors = TextFieldDefaults.colors(
-                                errorTextColor = MaterialTheme.colorScheme.primary,
-                                focusedTextColor = MaterialTheme.colorScheme.primary,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                unfocusedTextColor = MaterialTheme.colorScheme.primary,
-                                focusedContainerColor = MaterialTheme.colorScheme.background,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                                cursorColor = MaterialTheme.colorScheme.primary,
-                                errorCursorColor = MaterialTheme.colorScheme.error,
-                                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.12f
-                                ),
-                                errorIndicatorColor = MaterialTheme.colorScheme.error,
-                                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLeadingIconColor = MaterialTheme.colorScheme.error,
-                                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorTrailingIconColor = MaterialTheme.colorScheme.error,
-                                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLabelColor = MaterialTheme.colorScheme.error,
-                                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                )
-                            ),
+                            colors = appTextFieldColors(),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                         )
                     }

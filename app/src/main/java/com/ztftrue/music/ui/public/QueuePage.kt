@@ -36,7 +36,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -78,10 +77,7 @@ fun QueuePage(
         QueueOperateDialog(onDismiss = {
             showDialog = false
             if (it == OperateType.ClearQueue) {
-                musicViewModel.browser?.sendCustomCommand(
-                    MediaCommands.COMMAND_CLEAR_QUEUE,
-                    Bundle.EMPTY
-                )
+                musicViewModel.sendCommand(MediaCommands.COMMAND_CLEAR_QUEUE)
                 musicViewModel.musicQueue.clear()
                 musicViewModel.currentPlay.value = null
                 musicViewModel.playListCurrent.value = null
@@ -92,55 +88,12 @@ fun QueuePage(
             }
         })
     }
-    if (showAddPlayListDialog) {
-        AddMusicToPlayListDialog(musicViewModel, null) { playListId, removeDuplicate ->
-            showAddPlayListDialog = false
-            if (playListId != null) {
-                if (playListId == -1L) {
-                    showCreatePlayListDialog = true
-                } else {
-                    val ids = ArrayList<MusicItem>(musicList.size)
-                    musicList.forEach {
-                        ids.add(it)
-                    }
-                    if (PlaylistManager.addMusicsToPlaylist(
-                            context,
-                            playListId,
-                            ids,
-                            removeDuplicate
-                        )
-                    ) {
-                        SongsUtils.refreshPlaylist(musicViewModel)
-                    }
-                }
-            }
-        }
-    }
-    if (showCreatePlayListDialog) {
-        CreatePlayListDialog(onDismiss = { playListName ->
-            showCreatePlayListDialog = false
-            if (!playListName.isNullOrEmpty()) {
-                val ids = ArrayList<MusicItem>(musicList.size)
-                musicList.forEach {
-                    ids.add(it)
-                }
-                val idPlayList = PlaylistManager.createPlaylist(context, playListName, ids, false)
-                if (idPlayList != null) {
-                    musicViewModel.browser?.sendCustomCommand(
-                        MediaCommands.COMMAND_PlAY_LIST_CHANGE,
-                        Bundle().apply {},
-                    )
-                } else {
-                    Toast.makeText(
-                        context,
-                        R.string.create_failed,
-                        Toast.LENGTH_SHORT
-                    )
-                        .show()
-                }
-            }
-        })
-    }
+    TracksPlaylistPickerDialogs(
+        musicViewModel = musicViewModel,
+        show = showAddPlayListDialog,
+        onDismiss = { showAddPlayListDialog = false },
+        tracks = musicList
+    )
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -183,117 +136,18 @@ fun QueuePage(
 fun QueueOperateDialog(
     onDismiss: (value: OperateType) -> Unit
 ) {
-    val onConfirmation = ({
-        onDismiss(OperateType.No)
-    })
-
-    val color = MaterialTheme.colorScheme.outlineVariant
-    Dialog(
-        onDismissRequest = onConfirmation,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = true, dismissOnBackPress = true,
-            dismissOnClickOutside = true
-        ),
-        content = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(color = MaterialTheme.colorScheme.background),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    color = MaterialTheme.colorScheme.onBackground,
-                    text = stringResource(R.string.operate_current_queue), modifier = Modifier
-                        .padding(2.dp)
-                )
-                HorizontalDivider(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(color = MaterialTheme.colorScheme.onBackground)
-                )
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                ) {
-                    items(1) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .padding(0.dp)
-                                .drawBehind {
-                                    drawLine(
-                                        color = color,
-                                        start = Offset(0f, size.height - 1.dp.toPx()),
-                                        end = Offset(size.width, size.height - 1.dp.toPx()),
-                                        strokeWidth = 1.dp.toPx()
-                                    )
-                                }
-                                .clickable {
-                                    onDismiss(OperateType.SaveQueueToPlayList)
-                                },
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Text(
-                                text = stringResource(R.string.save_current_queue_to_playlist),
-                                Modifier.padding(start = 10.dp),
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .padding(0.dp)
-                                .drawBehind {
-                                    drawLine(
-                                        color = color,
-                                        start = Offset(0f, size.height - 1.dp.toPx()),
-                                        end = Offset(size.width, size.height - 1.dp.toPx()),
-                                        strokeWidth = 1.dp.toPx()
-                                    )
-                                }
-                                .clickable {
-                                    onDismiss(
-                                        OperateType.ClearQueue
-                                    )
-                                },
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Text(
-                                text = stringResource(R.string.clear_current_queue),
-                                Modifier.padding(start = 10.dp),
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                    }
-
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    TextButton(
-                        onClick = {
-                            onConfirmation()
-                        },
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        Text(
-                            stringResource(R.string.cancel),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                }
-            }
-        }
-    )
+    OperateMenuDialog(
+        title = stringResource(R.string.operate_current_queue),
+        onDismiss = { onDismiss(OperateType.No) }
+    ) {
+        MenuActionRow(
+            text = stringResource(R.string.save_current_queue_to_playlist),
+            onClick = { onDismiss(OperateType.SaveQueueToPlayList) }
+        )
+        MenuActionRow(
+            text = stringResource(R.string.clear_current_queue),
+            onClick = { onDismiss(OperateType.ClearQueue) }
+        )
+    }
 }
 

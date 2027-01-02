@@ -76,8 +76,6 @@ import com.ztftrue.music.play.PlayUtils
 import com.ztftrue.music.sqlData.model.MusicItem
 import com.ztftrue.music.ui.home.AlbumGridView
 import com.ztftrue.music.ui.home.AlbumsOperateDialog
-import com.ztftrue.music.ui.home.ArtistsOperateDialog
-import com.ztftrue.music.ui.home.GenreListOperateDialog
 import com.ztftrue.music.ui.home.PlayListOperateDialog
 import com.ztftrue.music.ui.other.FolderListOperateDialog
 import com.ztftrue.music.utils.DialogOperate
@@ -236,7 +234,7 @@ fun TracksListPage(
             }
 
             is ArtistList -> {
-                ArtistsOperateDialog(
+                AnyListOperateDialog(
                     musicViewModel,
                     playList = anyListBase,
                     onDismiss = {
@@ -279,7 +277,7 @@ fun TracksListPage(
             }
 
             is GenresList -> {
-                GenreListOperateDialog(
+                AnyListOperateDialog(
                     musicViewModel,
                     playList = anyListBase,
                     onDismiss = {
@@ -367,129 +365,47 @@ fun TracksListPage(
             })
         }
     }
-    if (showAddPlayListDialog) {
-        AddMusicToPlayListDialog(musicViewModel, null, onDismiss = { playListId, removeDuplicate ->
-            showAddPlayListDialog = false
-            if (playListId != null) {
-                if (playListId == -1L) {
-                    showCreatePlayListDialog = true
-                } else {
-                    Utils.addTracksToPlayList(
-                        playListId,
-                        context,
-                        anyListBase.type,
-                        anyListBase.id,
-                        musicViewModel,
-                        removeDuplicate
-                    )
-                }
-            }
-        })
-    }
-    if (showCreatePlayListDialog) {
-        CreatePlayListDialog(onDismiss = {
-            showCreatePlayListDialog = false
-            if (it != null) {
-                Utils.createPlayListAddTracks(
-                    it,
-                    context,
-                    anyListBase.type,
-                    anyListBase.id,
-                    musicViewModel,
-                    false
-                )
-            }
-        })
-    }
+    ListPlaylistPickerDialogs(
+        musicViewModel = musicViewModel,
+        show = showAddPlayListDialog,
+        onDismiss = { showAddPlayListDialog = false },
+        listType = anyListBase.type,
+        listId = anyListBase.id
+    )
     if (showOperatePopup) {
-        Popup(
-            // on below line we are adding
-            // alignment and properties.
-            alignment = Alignment.TopEnd,
-            properties = PopupProperties(),
-            offset = IntOffset(
-                -10.dp.toPx(),
-                50.dp.toPx()
-            ),
-            onDismissRequest = {
-                showOperatePopup = false
-            },
-            content = {
-                Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .wrapContentSize()
-                    .padding(top = 5.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.background,
-                        RoundedCornerShape(10.dp)
+        ActionPopup(onDismiss = { showOperatePopup = false }) {
+            item {
+                IconButton(modifier = Modifier.semantics {
+                    contentDescription = "Show more operate"
+                }, onClick = {
+                    showOperatePopup = false
+                    showMoreOperateDialog = true
+                }) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Show more operate",
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape),
+                        tint = MaterialTheme.colorScheme.onBackground
                     )
-                    .border(
-                        1.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        RoundedCornerShape(10.dp)
-                    )
-            ) {
-                LazyColumn(
-                    contentPadding = PaddingValues(5.dp),
-                    modifier = Modifier
-                ) {
-                    item {
-                        IconButton(modifier = Modifier.semantics {
-                            contentDescription = "Show more operate"
-                        }, onClick = {
-                            showOperatePopup = false
-                            showMoreOperateDialog = true
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Show more operate",
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape),
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                    }
-                    item {
-                        if (!PlayUtils.trackSortFiledMap[anyListBase.type.name + "@Tracks"].isNullOrEmpty()) {
-                            IconButton(
-                                modifier = Modifier.width(50.dp), onClick = {
-                                    showOperatePopup = false
-                                    showSortDialog = true
-                                }) {
-                                Text(
-                                    text = stringResource(id = R.string.sort),
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-                        }
-                    }
                 }
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.wrapContentSize()
-                ) {
+            }
+            item {
+                if (!PlayUtils.trackSortFiledMap[anyListBase.type.name + "@Tracks"].isNullOrEmpty()) {
                     IconButton(
-                        modifier = Modifier.width(50.dp),
-                        onClick = {
+                        modifier = Modifier.width(50.dp), onClick = {
                             showOperatePopup = false
+                            showSortDialog = true
                         }) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close display set popup",
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape),
-                            tint = MaterialTheme.colorScheme.onBackground
+                        Text(
+                            text = stringResource(id = R.string.sort),
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                     }
                 }
-
             }
         }
-    )
     }
     fun getPlayListMessage() {
         val futureResultItem: ListenableFuture<SessionResult>? =

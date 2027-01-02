@@ -48,7 +48,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
@@ -72,8 +71,8 @@ import com.ztftrue.music.R
 import com.ztftrue.music.Router
 import com.ztftrue.music.play.CustomMetadataKeys
 import com.ztftrue.music.play.MediaItemUtils
-import com.ztftrue.music.ui.public.AddMusicToPlayListDialog
-import com.ztftrue.music.ui.public.CreatePlayListDialog
+import com.ztftrue.music.ui.public.AnyListOperateDialog
+import com.ztftrue.music.ui.public.ListPlaylistPickerDialogs
 import com.ztftrue.music.utils.OperateType
 import com.ztftrue.music.utils.PlayListType
 import com.ztftrue.music.utils.ScrollDirectionType
@@ -207,9 +206,8 @@ fun GenreItemView(
     val context = LocalContext.current
     var showOperateDialog by remember { mutableStateOf(false) }
     var showAddPlayListDialog by remember { mutableStateOf(false) }
-    var showCreatePlayListDialog by remember { mutableStateOf(false) }
     if (showOperateDialog) {
-        GenreListOperateDialog(
+        AnyListOperateDialog(
             musicViewModel,
             playList = item,
             onDismiss = {
@@ -226,33 +224,13 @@ fun GenreItemView(
             },
         )
     }
-    if (showAddPlayListDialog) {
-        AddMusicToPlayListDialog(musicViewModel, null, onDismiss = { playListId, removeDuplicate ->
-            showAddPlayListDialog = false
-            if (playListId != null) {
-                if (playListId == -1L) {
-                    showCreatePlayListDialog = true
-                } else {
-                    addTracksToPlayList(
-                        playListId,
-                        context,
-                        type,
-                        item.id,
-                        musicViewModel,
-                        removeDuplicate
-                    )
-                }
-            }
-        })
-    }
-    if (showCreatePlayListDialog) {
-        CreatePlayListDialog(onDismiss = {
-            showCreatePlayListDialog = false
-            if (it != null) {
-                createPlayListAddTracks(it, context, type, item.id, musicViewModel, false)
-            }
-        })
-    }
+    ListPlaylistPickerDialogs(
+        musicViewModel = musicViewModel,
+        show = showAddPlayListDialog,
+        onDismiss = { showAddPlayListDialog = false },
+        listType = type,
+        listId = item.id
+    )
     val number = item.trackNumber
     Column(
         modifier = Modifier
@@ -349,152 +327,5 @@ fun GenreItemView(
     }
 }
 
-@Composable
-fun GenreListOperateDialog(
-    musicViewModel: MusicViewModel,
-    playList: GenresList,
-    onDismiss: (value: OperateType) -> Unit
-) {
 
-    val onConfirmation = ({
-        onDismiss(OperateType.No)
-    })
-
-    val color = MaterialTheme.colorScheme.outlineVariant
-
-
-    Dialog(
-        onDismissRequest = onConfirmation,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = true, dismissOnBackPress = true,
-            dismissOnClickOutside = true
-        ),
-        content = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(color = MaterialTheme.colorScheme.background),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = stringResource(id = R.string.operate), modifier = Modifier
-                        .padding(2.dp),
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                HorizontalDivider(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(color = MaterialTheme.colorScheme.onBackground)
-                )
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                ) {
-                    items(1) {
-                        if (!(musicViewModel.playListCurrent.value?.type?.equals(playList.type) == true
-                                    && musicViewModel.playListCurrent.value?.id?.equals(playList.id) == true)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .padding(0.dp)
-                                    .drawBehind {
-                                        drawLine(
-                                            color = color,
-                                            start = Offset(0f, size.height - 1.dp.toPx()),
-                                            end = Offset(size.width, size.height - 1.dp.toPx()),
-                                            strokeWidth = 1.dp.toPx()
-                                        )
-                                    }
-                                    .clickable {
-                                        musicViewModel.playListCurrent.value = null
-                                        onDismiss(OperateType.AddToQueue)
-                                    },
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Text(
-                                    text = stringResource(id = R.string.add_to_queue),
-                                    modifier = Modifier.padding(start = 10.dp),
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .padding(0.dp)
-                                    .drawBehind {
-                                        drawLine(
-                                            color = color,
-                                            start = Offset(0f, size.height - 1.dp.toPx()),
-                                            end = Offset(size.width, size.height - 1.dp.toPx()),
-                                            strokeWidth = 1.dp.toPx()
-                                        )
-                                    }
-                                    .clickable {
-                                        musicViewModel.playListCurrent.value = null
-                                        onDismiss(OperateType.PlayNext)
-                                    },
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Text(
-                                    text = stringResource(id = R.string.play_next),
-                                    Modifier.padding(start = 10.dp),
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .padding(0.dp)
-                                .drawBehind {
-                                    drawLine(
-                                        color = color,
-                                        start = Offset(0f, size.height - 1.dp.toPx()),
-                                        end = Offset(size.width, size.height - 1.dp.toPx()),
-                                        strokeWidth = 1.dp.toPx()
-                                    )
-                                }
-                                .clickable {
-                                    onDismiss(OperateType.AddToPlaylist)
-                                },
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.add_to_playlist),
-                                Modifier.padding(start = 10.dp),
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    TextButton(
-                        onClick = {
-                            onConfirmation()
-                        },
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        Text(
-                            stringResource(R.string.cancel),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                }
-            }
-        }
-    )
-}
 

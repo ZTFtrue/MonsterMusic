@@ -56,7 +56,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -88,9 +87,12 @@ import com.ztftrue.music.play.MediaItemUtils
 import com.ztftrue.music.play.PlayUtils
 import com.ztftrue.music.sqlData.model.MusicItem
 import com.ztftrue.music.ui.public.SortSelectionPopup
-import com.ztftrue.music.ui.public.AddMusicToPlayListDialog
+import com.ztftrue.music.ui.public.ActionPopup
+import com.ztftrue.music.ui.public.ListPlaylistPickerDialogs
+import com.ztftrue.music.ui.public.TracksPlaylistPickerDialogs
+import com.ztftrue.music.ui.public.MenuActionRow
+import com.ztftrue.music.ui.public.OperateMenuDialog
 import com.ztftrue.music.ui.public.Bottom
-import com.ztftrue.music.ui.public.CreatePlayListDialog
 import com.ztftrue.music.ui.public.TopBar
 import com.ztftrue.music.ui.public.TracksListView
 import com.ztftrue.music.utils.MutableListExtension.removeLastSafe
@@ -247,160 +249,46 @@ fun FolderListPage(
 //            }
 //        })
 //    }
-    if (showAddPlayListDialog) {
-        AddMusicToPlayListDialog(musicViewModel, null) { playListId, removeDuplicate ->
-            showAddPlayListDialog = false
-            if (playListId != null) {
-                if (playListId == -1L) {
-                    showCreatePlayListDialog = true
-                } else {
-                    val ids = ArrayList<MusicItem>(tracksList.size)
-                    tracksList.forEach {
-                        ids.add(it)
-                    }
-                    if (PlaylistManager.addMusicsToPlaylist(
-                            context,
-                            playListId,
-                            ids,
-                            removeDuplicate
-                        )
-                    ) {
-                        SongsUtils.refreshPlaylist(musicViewModel)
-                    }
-                }
-            }
-        }
-    }
-//    if (showCreatePlayListDialog) {
-//        CreatePlayListDialog(onDismiss = {
-//            showCreatePlayListDialog = false
-//            if (it != null) {
-//                Utils.createPlayListAddTracks(
-//                    it,
-//                    context,
-//                    folderList.type,
-//                    folderList.id,
-//                    musicViewModel,
-//                    false
-//                )
-//            }
-//        })
-//    }
-
-    if (showCreatePlayListDialog) {
-        CreatePlayListDialog(onDismiss = { playListName ->
-            showCreatePlayListDialog = false
-            if (!playListName.isNullOrEmpty()) {
-                val ids = ArrayList<MusicItem>(tracksList.size)
-                tracksList.forEach {
-                    ids.add(it)
-                }
-                val idPlayList = PlaylistManager.createPlaylist(context, playListName, ids, false)
-                if (idPlayList != null) {
-                    musicViewModel.browser?.sendCustomCommand(
-                        MediaCommands.COMMAND_PlAY_LIST_CHANGE,
-                        Bundle().apply {},
-                    )
-                } else {
-                    Toast.makeText(
-                        context,
-                        R.string.create_failed,
-                        Toast.LENGTH_SHORT
-                    )
-                        .show()
-                }
-            }
-        })
-    }
-    if (showOperatePopup) {
-        Popup(
-            // on below line we are adding
-            // alignment and properties.
-            alignment = Alignment.TopEnd,
-            properties = PopupProperties(),
-            offset = IntOffset(
-                -10.dp.toPx(),
-                50.dp.toPx()
-            ),
-            onDismissRequest = {
-                showOperatePopup = false
-            },
-            content = {
-                Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .wrapContentSize()
-                    .padding(top = 5.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.background,
-                        RoundedCornerShape(10.dp)
-                    )
-                    .border(
-                        1.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        RoundedCornerShape(10.dp)
-                    )
-            ) {
-                LazyColumn(
-                    contentPadding = PaddingValues(5.dp),
-                    modifier = Modifier
-                ) {
-                    item {
-                        IconButton(modifier = Modifier.semantics {
-                            contentDescription = "Show more operate"
-                        }, onClick = {
-                            showOperatePopup = false
-                            showMoreOperateDialog = true
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Show more operate",
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape),
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                    }
-                    item {
-                        if (!PlayUtils.trackSortFiledMap[folderList.type.name + "@Tracks"].isNullOrEmpty()) {
-                            IconButton(
-                                modifier = Modifier.width(50.dp), onClick = {
-                                    showOperatePopup = false
-                                    showSortDialog = true
-                                }) {
-                                Text(
-                                    text = stringResource(id = R.string.sort),
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-                        }
-                    }
-                }
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.wrapContentSize()
-                ) {
-                    IconButton(
-                        modifier = Modifier.width(50.dp),
-                        onClick = {
-                            showOperatePopup = false
-                        }) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close display set popup",
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape),
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                }
-
-            }
-        }
+    TracksPlaylistPickerDialogs(
+        musicViewModel = musicViewModel,
+        show = showAddPlayListDialog,
+        onDismiss = { showAddPlayListDialog = false },
+        tracks = tracksList
     )
+    if (showOperatePopup) {
+        ActionPopup(onDismiss = { showOperatePopup = false }) {
+            item {
+                IconButton(modifier = Modifier.semantics {
+                    contentDescription = "Show more operate"
+                }, onClick = {
+                    showOperatePopup = false
+                    showMoreOperateDialog = true
+                }) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Show more operate",
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
+            item {
+                if (!PlayUtils.trackSortFiledMap[folderList.type.name + "@Tracks"].isNullOrEmpty()) {
+                    IconButton(
+                        modifier = Modifier.width(50.dp), onClick = {
+                            showOperatePopup = false
+                            showSortDialog = true
+                        }) {
+                        Text(
+                            text = stringResource(id = R.string.sort),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                }
+            }
+        }
     }
 
 
@@ -612,33 +500,13 @@ fun FolderItemView(
             },
         )
     }
-    if (showAddPlayListDialog) {
-        AddMusicToPlayListDialog(musicViewModel, null, onDismiss = { playListId, removeDuplicate ->
-            showAddPlayListDialog = false
-            if (playListId != null) {
-                if (playListId == -1L) {
-                    showCreatePlayListDialog = true
-                } else {
-                    Utils.addTracksToPlayList(
-                        playListId,
-                        context,
-                        type,
-                        item.id,
-                        musicViewModel,
-                        removeDuplicate
-                    )
-                }
-            }
-        })
-    }
-    if (showCreatePlayListDialog) {
-        CreatePlayListDialog(onDismiss = {
-            showCreatePlayListDialog = false
-            if (it != null) {
-                Utils.createPlayListAddTracks(it, context, type, item.id, musicViewModel, false)
-            }
-        })
-    }
+    ListPlaylistPickerDialogs(
+        musicViewModel = musicViewModel,
+        show = showAddPlayListDialog,
+        onDismiss = { showAddPlayListDialog = false },
+        listType = type,
+        listId = item.id
+    )
     val number = item.trackNumber
     val folderNumber = item.children.size
     Row(
@@ -763,172 +631,36 @@ fun FolderListOperateDialog(
     onDismiss: (value: OperateType) -> Unit
 ) {
 
-    val onConfirmation = ({
-        onDismiss(OperateType.No)
-    })
-
-    val color = MaterialTheme.colorScheme.outlineVariant
-
-
-    Dialog(
-        onDismissRequest = onConfirmation,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = true, dismissOnBackPress = true,
-            dismissOnClickOutside = true
-        ),
-        content = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(color = MaterialTheme.colorScheme.background),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = stringResource(R.string.operate), modifier = Modifier
-                        .padding(2.dp),
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                HorizontalDivider(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(color = MaterialTheme.colorScheme.onBackground)
-                )
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                ) {
-                    items(1) {
-                        if (!(musicViewModel.playListCurrent.value?.type?.equals(playList.type) == true
-                                    && musicViewModel.playListCurrent.value?.id?.equals(playList.id) == true)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .padding(0.dp)
-                                    .drawBehind {
-                                        drawLine(
-                                            color = color,
-                                            start = Offset(0f, size.height - 1.dp.toPx()),
-                                            end = Offset(size.width, size.height - 1.dp.toPx()),
-                                            strokeWidth = 1.dp.toPx()
-                                        )
-                                    }
-                                    .clickable {
-                                        musicViewModel.playListCurrent.value = null
-                                        onDismiss(OperateType.AddToQueue)
-                                    },
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.add_to_queue),
-                                    modifier = Modifier.padding(start = 10.dp),
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .padding(0.dp)
-                                    .drawBehind {
-                                        drawLine(
-                                            color = color,
-                                            start = Offset(0f, size.height - 1.dp.toPx()),
-                                            end = Offset(size.width, size.height - 1.dp.toPx()),
-                                            strokeWidth = 1.dp.toPx()
-                                        )
-                                    }
-                                    .clickable {
-                                        musicViewModel.playListCurrent.value = null
-                                        onDismiss(OperateType.PlayNext)
-                                    },
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.play_next),
-                                    Modifier.padding(start = 10.dp),
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .padding(0.dp)
-                                .drawBehind {
-                                    drawLine(
-                                        color = color,
-                                        start = Offset(0f, size.height - 1.dp.toPx()),
-                                        end = Offset(size.width, size.height - 1.dp.toPx()),
-                                        strokeWidth = 1.dp.toPx()
-                                    )
-                                }
-                                .clickable {
-                                    onDismiss(OperateType.AddToPlaylist)
-                                },
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Text(
-                                text = stringResource(R.string.add_to_playlist),
-                                Modifier.padding(start = 10.dp),
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                        if (musicViewModel.scanMode.intValue == SharedPreferencesUtils.SCAN_MODE_BLACKLIST) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .padding(0.dp)
-                                    .drawBehind {
-                                        drawLine(
-                                            color = color,
-                                            start = Offset(0f, size.height - 1.dp.toPx()),
-                                            end = Offset(size.width, size.height - 1.dp.toPx()),
-                                            strokeWidth = 1.dp.toPx()
-                                        )
-                                    }
-                                    .clickable {
-                                        onDismiss(OperateType.IgnoreFolder)
-                                    },
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.ignore_this_folder),
-                                    Modifier.padding(start = 10.dp),
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-                        }
-                    }
+    OperateMenuDialog(
+        onDismiss = { onDismiss(OperateType.No) }
+    ) {
+        if (!(musicViewModel.playListCurrent.value?.type?.equals(playList.type) == true
+                    && musicViewModel.playListCurrent.value?.id?.equals(playList.id) == true)
+        ) {
+            MenuActionRow(
+                text = stringResource(R.string.add_to_queue),
+                onClick = {
+                    musicViewModel.playListCurrent.value = null
+                    onDismiss(OperateType.AddToQueue)
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    TextButton(
-                        onClick = {
-                            onConfirmation()
-                        },
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        Text(
-                            stringResource(R.string.cancel),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
+            )
+            MenuActionRow(
+                text = stringResource(R.string.play_next),
+                onClick = {
+                    musicViewModel.playListCurrent.value = null
+                    onDismiss(OperateType.PlayNext)
                 }
-            }
+            )
         }
-    )
+        MenuActionRow(
+            text = stringResource(R.string.add_to_playlist),
+            onClick = { onDismiss(OperateType.AddToPlaylist) }
+        )
+        if (musicViewModel.scanMode.intValue == SharedPreferencesUtils.SCAN_MODE_BLACKLIST) {
+            MenuActionRow(
+                text = stringResource(R.string.ignore_this_folder),
+                onClick = { onDismiss(OperateType.IgnoreFolder) }
+            )
+        }
+    }
 }

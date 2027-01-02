@@ -109,88 +109,7 @@ fun TopBar(
         })
     }
     if (popupVolumeWindow) {
-        Popup(
-            // on below line we are adding
-            // alignment and properties.
-            alignment = Alignment.TopCenter,
-            properties = PopupProperties(),
-            offset = IntOffset(
-                0.dp.toPx(),
-                40.dp.toPx()
-            ),
-            onDismissRequest = {
-                popupVolumeWindow = false
-            }
-        ) {
-            val windowInfo = LocalWindowInfo.current
-            val density = LocalDensity.current
-            val containerWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
-            Column(
-                modifier = Modifier
-                    .width(containerWidthDp - 20.dp)
-                    .padding(top = 5.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.background,
-                        RoundedCornerShape(10.dp)
-                    )
-                    .border(
-                        1.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        RoundedCornerShape(10.dp)
-                    )
-            ) {
-                LazyColumn(
-                    contentPadding = PaddingValues(5.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    item {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            CustomSlider(
-                                modifier = Modifier
-                                    .semantics { contentDescription = "Slider" },
-                                value = musicViewModel.volume.intValue.toFloat(),
-                                onValueChange = {
-                                    musicViewModel.volume.intValue =
-                                        it.roundToLong().toInt()
-                                },
-                                valueRange = 0f..100f,
-                                steps = 100,
-                                onValueChangeFinished = {
-                                    musicViewModel.browser?.setVolume(
-                                        musicViewModel.volume.intValue.toFloat() / 100
-                                    )
-                                },
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 10.dp, end = 0.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = buildString {
-                                        append(musicViewModel.volume.intValue.toString())
-                                        append("%")
-                                    },
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                IconButton(onClick = { popupVolumeWindow = false }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = stringResource(R.string.content_description_remove_folder),
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape),
-                                        tint = MaterialTheme.colorScheme.onBackground
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        VolumeControlPopup(musicViewModel = musicViewModel, onDismiss = { popupVolumeWindow = false })
     }
     val windowInfo = LocalWindowInfo.current
     val density = LocalDensity.current
@@ -301,10 +220,10 @@ fun SleepTimeDialog(musicViewModel: MusicViewModel, onDismiss: () -> Unit) {
     var inputMinutes by remember { mutableStateOf("") }
     fun onConfirmation(time: Long) {
         musicViewModel.sleepTime.longValue = time
-        val bundle = Bundle()
-        bundle.putLong("time", time)
-        bundle.putBoolean("play_completed", musicViewModel.playCompleted.value)
-        musicViewModel.browser?.sendCustomCommand(MediaCommands.COMMAND_SET_SLEEP_TIMER, bundle)
+        musicViewModel.sendCommand(MediaCommands.COMMAND_SET_SLEEP_TIMER) {
+            putLong("time", time)
+            putBoolean("play_completed", musicViewModel.playCompleted.value)
+        }
         onDismiss()
     }
     Dialog(
@@ -480,35 +399,7 @@ fun SleepTimeDialog(musicViewModel: MusicViewModel, onDismiss: () -> Unit) {
 //                            startTimer(inputMinutes.toInt())
                                 }
                             ),
-                            colors = TextFieldDefaults.colors(
-                                errorTextColor = MaterialTheme.colorScheme.primary,
-                                focusedTextColor = MaterialTheme.colorScheme.primary,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                unfocusedTextColor = MaterialTheme.colorScheme.primary,
-                                focusedContainerColor = MaterialTheme.colorScheme.background,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                                cursorColor = MaterialTheme.colorScheme.primary,
-                                errorCursorColor = MaterialTheme.colorScheme.error,
-                                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                unfocusedIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                disabledIndicatorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                                errorIndicatorColor = MaterialTheme.colorScheme.error,
-                                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorLeadingIconColor = MaterialTheme.colorScheme.error,
-                                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                ),
-                                errorTrailingIconColor = MaterialTheme.colorScheme.error,
-                                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                errorLabelColor = MaterialTheme.colorScheme.error,
-                                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(
-                                    alpha = 0.38f
-                                )
-                            ),
+                            colors = appTextFieldColors(),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                             modifier = Modifier
                                 .fillMaxWidth()

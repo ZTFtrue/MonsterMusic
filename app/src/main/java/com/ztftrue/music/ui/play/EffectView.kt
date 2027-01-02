@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import com.ztftrue.music.ui.public.AppSectionCard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -308,11 +309,7 @@ fun EffectView(musicViewModel: MusicViewModel) {
                     onReset = {
                         musicViewModel.pitch.floatValue = 1f
                         pitch.floatValue = 1f
-                        val bundleP = Bundle().apply { putFloat("pitch", 1f) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_CHANGE_PITCH,
-                            bundleP
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_CHANGE_PITCH) { putFloat("pitch", 1f) }
 
                         musicViewModel.speed.floatValue = 1f
                         speed.floatValue = 1f
@@ -353,11 +350,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                                 onCheckedChange = {
                                     showPitchFine.value = it
                                     musicViewModel.showPitchFine.value = it
-                                    val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
-                                    musicViewModel.browser?.sendCustomCommand(
-                                        MediaCommands.COMMAND_SET_SHOW_PITCH_FINE,
-                                        bundle
-                                    )
+                                    musicViewModel.sendCommand(MediaCommands.COMMAND_SET_SHOW_PITCH_FINE) {
+                                        putBoolean(MediaCommands.KEY_ENABLE, it)
+                                    }
                                 }
                             )
                         }
@@ -385,11 +380,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         steps = 14,
                         onValueChangeFinished = {
                             musicViewModel.pitch.floatValue = pitch.floatValue
-                            val bundle = Bundle().apply { putFloat("pitch", pitch.floatValue) }
-                            musicViewModel.browser?.sendCustomCommand(
-                                MediaCommands.COMMAND_CHANGE_PITCH,
-                                bundle
-                            )
+                            musicViewModel.sendCommand(MediaCommands.COMMAND_CHANGE_PITCH) {
+                                putFloat("pitch", pitch.floatValue)
+                            }
                         }
                     )
 
@@ -435,11 +428,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                             steps = 8,
                             onValueChangeFinished = {
                                 musicViewModel.pitch.floatValue = pitch.floatValue
-                                val bundle = Bundle().apply { putFloat("pitch", pitch.floatValue) }
-                                musicViewModel.browser?.sendCustomCommand(
-                                    MediaCommands.COMMAND_CHANGE_PITCH,
-                                    bundle
-                                )
+                                musicViewModel.sendCommand(MediaCommands.COMMAND_CHANGE_PITCH) {
+                                    putFloat("pitch", pitch.floatValue)
+                                }
                             }
                         )
                     }
@@ -480,11 +471,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                                 onCheckedChange = {
                                     showSpeedFine.value = it
                                     musicViewModel.showSpeedFine.value = it
-                                    val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
-                                    musicViewModel.browser?.sendCustomCommand(
-                                        MediaCommands.COMMAND_SET_SHOW_SPEED_FINE,
-                                        bundle
-                                    )
+                                    musicViewModel.sendCommand(MediaCommands.COMMAND_SET_SHOW_SPEED_FINE) {
+                                        putBoolean(MediaCommands.KEY_ENABLE, it)
+                                    }
                                 }
                             )
                         }
@@ -572,11 +561,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                     onCheckedChange = {
                         enableDelay.value = it
                         musicViewModel.enableDelay.value = it
-                        val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_DELAY_ENABLE,
-                            bundle
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_DELAY_ENABLE) {
+                            putBoolean(MediaCommands.KEY_ENABLE, it)
+                        }
                     },
                     onReset = {
                         delayEffectTime.floatValue = 0.35f
@@ -585,16 +572,7 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         musicViewModel.delayEffectTime.floatValue = 0.35f
                         musicViewModel.delayEffectFeedback.floatValue = 0.4f
                         musicViewModel.delayEffectMix.floatValue = 0.4f
-
-                        val bundle = Bundle().apply {
-                            putFloat(MediaCommands.KEY_DELAY, 0.35f)
-                            putFloat(MediaCommands.KEY_FEEDBACK, 0.4f)
-                            putFloat(MediaCommands.KEY_MIX, 0.4f)
-                        }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_DELAY_SET_PARAMS,
-                            bundle
-                        )
+                        sendDelayParams(musicViewModel, 0.35f, 0.4f, 0.4f)
                     }
                 ) {
                     // Delay Time (0.01s - 2.00s)
@@ -682,11 +660,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                     onCheckedChange = {
                         enableReverb.value = it
                         musicViewModel.enableReverb.value = it
-                        val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_REVERB_ENABLE,
-                            bundle
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_REVERB_ENABLE) {
+                            putBoolean(MediaCommands.KEY_ENABLE, it)
+                        }
                     },
                     onReset = {
                         reverbRoomSize.floatValue = 0.5f
@@ -695,16 +671,7 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         musicViewModel.reverbRoomSize.floatValue = 0.5f
                         musicViewModel.reverbDamping.floatValue = 0.5f
                         musicViewModel.reverbMix.floatValue = 0.3f
-
-                        val bundle = Bundle().apply {
-                            putFloat(MediaCommands.KEY_ROOM_SIZE, 0.5f)
-                            putFloat(MediaCommands.KEY_DAMPING, 0.5f)
-                            putFloat(MediaCommands.KEY_MIX, 0.3f)
-                        }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_REVERB_SET_PARAMS,
-                            bundle
-                        )
+                        sendReverbParams(musicViewModel, 0.5f, 0.5f, 0.3f)
                     }
                 ) {
                     // Room Size
@@ -787,29 +754,21 @@ fun EffectView(musicViewModel: MusicViewModel) {
                     onCheckedChange = {
                         enableEcho.value = it
                         musicViewModel.enableEcho.value = it
-                        val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_ECHO_ENABLE,
-                            bundle
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_ECHO_ENABLE) {
+                            putBoolean(MediaCommands.KEY_ENABLE, it)
+                        }
                     },
                     onReset = {
                         delayTime.floatValue = 0.5f
                         decay.floatValue = 0.5f
                         musicViewModel.delayTime.floatValue = 0.5f
                         musicViewModel.decay.floatValue = 0.5f
-
-                        val bundleDelay = Bundle().apply { putFloat(MediaCommands.KEY_DELAY, 0.5f) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_ECHO_SET_DELAY,
-                            bundleDelay
-                        )
-
-                        val bundleDecay = Bundle().apply { putFloat(MediaCommands.KEY_DECAY, 0.5f) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_ECHO_SET_DECAY,
-                            bundleDecay
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_ECHO_SET_DELAY) {
+                            putFloat(MediaCommands.KEY_DELAY, 0.5f)
+                        }
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_ECHO_SET_DECAY) {
+                            putFloat(MediaCommands.KEY_DECAY, 0.5f)
+                        }
                     }
                 ) {
                     Text(
@@ -831,16 +790,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         steps = 19,
                         onValueChangeFinished = {
                             musicViewModel.delayTime.floatValue = delayTime.floatValue
-                            val bundle = Bundle().apply {
-                                putFloat(
-                                    MediaCommands.KEY_DELAY,
-                                    delayTime.floatValue
-                                )
+                            musicViewModel.sendCommand(MediaCommands.COMMAND_ECHO_SET_DELAY) {
+                                putFloat(MediaCommands.KEY_DELAY, delayTime.floatValue)
                             }
-                            musicViewModel.browser?.sendCustomCommand(
-                                MediaCommands.COMMAND_ECHO_SET_DELAY,
-                                bundle
-                            )
                         }
                     )
 
@@ -865,16 +817,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         steps = 9,
                         onValueChangeFinished = {
                             musicViewModel.decay.floatValue = decay.floatValue
-                            val bundle = Bundle().apply {
-                                putFloat(
-                                    MediaCommands.KEY_DECAY,
-                                    decay.floatValue
-                                )
+                            musicViewModel.sendCommand(MediaCommands.COMMAND_ECHO_SET_DECAY) {
+                                putFloat(MediaCommands.KEY_DECAY, decay.floatValue)
                             }
-                            musicViewModel.browser?.sendCustomCommand(
-                                MediaCommands.COMMAND_ECHO_SET_DECAY,
-                                bundle
-                            )
                         }
                     )
                 }
@@ -888,20 +833,16 @@ fun EffectView(musicViewModel: MusicViewModel) {
                     onCheckedChange = {
                         enableBassBoost.value = it
                         musicViewModel.enableBassBoost.value = it
-                        val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_BASS_BOOST_ENABLE,
-                            bundle
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_BASS_BOOST_ENABLE) {
+                            putBoolean(MediaCommands.KEY_ENABLE, it)
+                        }
                     },
                     onReset = {
                         bassBoostStrength.intValue = EffectDefaults.BASS
                         musicViewModel.bassBoostStrength.intValue = EffectDefaults.BASS
-                        val bundle = Bundle().apply { putInt(MediaCommands.KEY_STRENGTH, EffectDefaults.BASS) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_BASS_BOOST_STRENGTH,
-                            bundle
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_BASS_BOOST_STRENGTH) {
+                            putInt(MediaCommands.KEY_STRENGTH, EffectDefaults.BASS)
+                        }
                     }
                 ) {
                     val bassBoostStrengthText =
@@ -922,12 +863,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         steps = 100,
                         onValueChangeFinished = {
                             musicViewModel.bassBoostStrength.intValue = bassBoostStrength.intValue
-                            val bundle =
-                                Bundle().apply { putInt(MediaCommands.KEY_STRENGTH, bassBoostStrength.intValue) }
-                            musicViewModel.browser?.sendCustomCommand(
-                                MediaCommands.COMMAND_BASS_BOOST_STRENGTH,
-                                bundle
-                            )
+                            musicViewModel.sendCommand(MediaCommands.COMMAND_BASS_BOOST_STRENGTH) {
+                                putInt(MediaCommands.KEY_STRENGTH, bassBoostStrength.intValue)
+                            }
                         }
                     )
                 }
@@ -941,20 +879,16 @@ fun EffectView(musicViewModel: MusicViewModel) {
                     onCheckedChange = {
                         enableVirtual.value = it
                         musicViewModel.enableVirtual.value = it
-                        val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_VIRTUALIZER_ENABLE,
-                            bundle
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_VIRTUALIZER_ENABLE) {
+                            putBoolean(MediaCommands.KEY_ENABLE, it)
+                        }
                     },
                     onReset = {
                         virtualStrength.intValue = EffectDefaults.SPATIAL
                         musicViewModel.virtualStrength.intValue = EffectDefaults.SPATIAL
-                        val bundle = Bundle().apply { putInt(MediaCommands.KEY_STRENGTH, EffectDefaults.SPATIAL) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_VIRTUALIZER_STRENGTH,
-                            bundle
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_VIRTUALIZER_STRENGTH) {
+                            putInt(MediaCommands.KEY_STRENGTH, EffectDefaults.SPATIAL)
+                        }
                     }
                 ) {
                     val virtualStrengthText =
@@ -975,12 +909,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         steps = 100,
                         onValueChangeFinished = {
                             musicViewModel.virtualStrength.intValue = virtualStrength.intValue
-                            val bundle =
-                                Bundle().apply { putInt(MediaCommands.KEY_STRENGTH, virtualStrength.intValue) }
-                            musicViewModel.browser?.sendCustomCommand(
-                                MediaCommands.COMMAND_VIRTUALIZER_STRENGTH,
-                                bundle
-                            )
+                            musicViewModel.sendCommand(MediaCommands.COMMAND_VIRTUALIZER_STRENGTH) {
+                                putInt(MediaCommands.KEY_STRENGTH, virtualStrength.intValue)
+                            }
                         }
                     )
                 }
@@ -993,11 +924,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                     onCheckedChange = {
                         enableChorus.value = it
                         musicViewModel.enableChorus.value = it
-                        val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_CHORUS_ENABLE,
-                            bundle
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_CHORUS_ENABLE) {
+                            putBoolean(MediaCommands.KEY_ENABLE, it)
+                        }
                     },
                     onReset = {
                         chorusRate.floatValue = 1.5f
@@ -1006,16 +935,7 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         musicViewModel.chorusRate.floatValue = 1.5f
                         musicViewModel.chorusDepth.floatValue = 0.5f
                         musicViewModel.chorusMix.floatValue = 0.5f
-
-                        val bundle = Bundle().apply {
-                            putFloat(MediaCommands.KEY_RATE, 1.5f)
-                            putFloat(MediaCommands.KEY_DEPTH, 0.5f)
-                            putFloat(MediaCommands.KEY_MIX, 0.5f)
-                        }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_CHORUS_SET_PARAMS,
-                            bundle
-                        )
+                        sendChorusParams(musicViewModel, 1.5f, 0.5f, 0.5f)
                     }
                 ) {
                     // Rate
@@ -1102,11 +1022,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                     onCheckedChange = {
                         enableFlanger.value = it
                         musicViewModel.enableFlanger.value = it
-                        val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_FLANGER_ENABLE,
-                            bundle
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_FLANGER_ENABLE) {
+                            putBoolean(MediaCommands.KEY_ENABLE, it)
+                        }
                     },
                     onReset = {
                         flangerRate.floatValue = 0.5f
@@ -1117,17 +1035,7 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         musicViewModel.flangerDepth.floatValue = 0.7f
                         musicViewModel.flangerFeedback.floatValue = 0.5f
                         musicViewModel.flangerMix.floatValue = 0.5f
-
-                        val bundle = Bundle().apply {
-                            putFloat(MediaCommands.KEY_RATE, 0.5f)
-                            putFloat(MediaCommands.KEY_DEPTH, 0.7f)
-                            putFloat(MediaCommands.KEY_FEEDBACK, 0.5f)
-                            putFloat(MediaCommands.KEY_MIX, 0.5f)
-                        }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_FLANGER_SET_PARAMS,
-                            bundle
-                        )
+                        sendFlangerParams(musicViewModel, 0.5f, 0.7f, 0.5f, 0.5f)
                     }
                 ) {
                     // Rate
@@ -1245,11 +1153,9 @@ fun EffectView(musicViewModel: MusicViewModel) {
                     onCheckedChange = {
                         enablePolyphony.value = it
                         musicViewModel.enablePolyphony.value = it
-                        val bundle = Bundle().apply { putBoolean(MediaCommands.KEY_ENABLE, it) }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_POLYPHONY_ENABLE,
-                            bundle
-                        )
+                        musicViewModel.sendCommand(MediaCommands.COMMAND_POLYPHONY_ENABLE) {
+                            putBoolean(MediaCommands.KEY_ENABLE, it)
+                        }
                     },
                     onReset = {
                         polyphonySemitones.intValue = EffectDefaults.SEMITONES
@@ -1258,16 +1164,7 @@ fun EffectView(musicViewModel: MusicViewModel) {
                         musicViewModel.polyphonySemitones.intValue = EffectDefaults.SEMITONES
                         musicViewModel.polyphonyDetune.floatValue = 0.0f
                         musicViewModel.polyphonyMix.floatValue = EffectDefaults.MIX
-
-                        val bundle = Bundle().apply {
-                            putInt(MediaCommands.KEY_SEMITONES, EffectDefaults.SEMITONES)
-                            putFloat(MediaCommands.KEY_DETUNE, 0.0f)
-                            putFloat(MediaCommands.KEY_MIX, EffectDefaults.MIX)
-                        }
-                        musicViewModel.browser?.sendCustomCommand(
-                            MediaCommands.COMMAND_POLYPHONY_SET_PARAMS,
-                            bundle
-                        )
+                        sendPolyphonyParams(musicViewModel, EffectDefaults.SEMITONES, 0.0f, EffectDefaults.MIX)
                     }
                 ) {
                     // Semitones (-12 .. +12)
@@ -1371,22 +1268,11 @@ fun EffectCard(
     headerExtra: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(
-            0.5.dp,
-            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f)
-        ),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.38f)
-        )
+    AppSectionCard(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.38f),
+        borderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1433,7 +1319,6 @@ fun EffectCard(
             content()
         }
     }
-}
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1493,12 +1378,11 @@ private fun sendDelayParams(
     feedback: Float,
     mix: Float
 ) {
-    val bundle = Bundle().apply {
+    musicViewModel.sendCommand(MediaCommands.COMMAND_DELAY_SET_PARAMS) {
         putFloat(MediaCommands.KEY_DELAY, time)
         putFloat(MediaCommands.KEY_FEEDBACK, feedback)
         putFloat(MediaCommands.KEY_MIX, mix)
     }
-    musicViewModel.browser?.sendCustomCommand(MediaCommands.COMMAND_DELAY_SET_PARAMS, bundle)
 }
 
 private fun sendReverbParams(
@@ -1507,12 +1391,11 @@ private fun sendReverbParams(
     damping: Float,
     mix: Float
 ) {
-    val bundle = Bundle().apply {
+    musicViewModel.sendCommand(MediaCommands.COMMAND_REVERB_SET_PARAMS) {
         putFloat(MediaCommands.KEY_ROOM_SIZE, roomSize)
         putFloat(MediaCommands.KEY_DAMPING, damping)
         putFloat(MediaCommands.KEY_MIX, mix)
     }
-    musicViewModel.browser?.sendCustomCommand(MediaCommands.COMMAND_REVERB_SET_PARAMS, bundle)
 }
 
 private fun sendChorusParams(
@@ -1521,12 +1404,11 @@ private fun sendChorusParams(
     depth: Float,
     mix: Float
 ) {
-    val bundle = Bundle().apply {
+    musicViewModel.sendCommand(MediaCommands.COMMAND_CHORUS_SET_PARAMS) {
         putFloat(MediaCommands.KEY_RATE, rate)
         putFloat(MediaCommands.KEY_DEPTH, depth)
         putFloat(MediaCommands.KEY_MIX, mix)
     }
-    musicViewModel.browser?.sendCustomCommand(MediaCommands.COMMAND_CHORUS_SET_PARAMS, bundle)
 }
 
 private fun sendFlangerParams(
@@ -1536,13 +1418,12 @@ private fun sendFlangerParams(
     feedback: Float,
     mix: Float
 ) {
-    val bundle = Bundle().apply {
+    musicViewModel.sendCommand(MediaCommands.COMMAND_FLANGER_SET_PARAMS) {
         putFloat(MediaCommands.KEY_RATE, rate)
         putFloat(MediaCommands.KEY_DEPTH, depth)
         putFloat(MediaCommands.KEY_FEEDBACK, feedback)
         putFloat(MediaCommands.KEY_MIX, mix)
     }
-    musicViewModel.browser?.sendCustomCommand(MediaCommands.COMMAND_FLANGER_SET_PARAMS, bundle)
 }
 
 private fun sendPolyphonyParams(
@@ -1551,10 +1432,9 @@ private fun sendPolyphonyParams(
     detune: Float,
     mix: Float
 ) {
-    val bundle = Bundle().apply {
+    musicViewModel.sendCommand(MediaCommands.COMMAND_POLYPHONY_SET_PARAMS) {
         putInt(MediaCommands.KEY_SEMITONES, semitones)
         putFloat(MediaCommands.KEY_DETUNE, detune)
         putFloat(MediaCommands.KEY_MIX, mix)
     }
-    musicViewModel.browser?.sendCustomCommand(MediaCommands.COMMAND_POLYPHONY_SET_PARAMS, bundle)
 }
