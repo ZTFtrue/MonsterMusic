@@ -20,6 +20,14 @@
 
 ---
 
+## ❤️ Support development
+
+If you enjoy MonsterMusic, you can [support its development on Ko-fi](https://ko-fi.com/ztftrue). Donations help me maintain the player, fix bugs, and build new features. All features remain free.
+
+[![Support MonsterMusic on Ko-fi](https://img.shields.io/badge/Support%20MonsterMusic-Ko--fi-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/ztftrue)
+
+---
+
 ## 📥 Download
 
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="75">](https://f-droid.org/packages/com.ztftrue.music/)
@@ -161,12 +169,6 @@ cd MonsterMusic
 The compiled APK will be located in `app/build/outputs/apk/`.
 
 ---
-
-## ❤️ Support development
-
-If you enjoy MonsterMusic, you can [support its development on Ko-fi](https://ko-fi.com/ztftrue). Donations help me maintain the player, fix bugs, and build new features. All features remain free.
-
-[![Support MonsterMusic on Ko-fi](https://img.shields.io/badge/Support%20MonsterMusic-Ko--fi-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/ztftrue)
 
 ## 🌐 Community & Translations
 

@@ -3,6 +3,7 @@ package com.ztftrue.music.ui.public
 import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -187,93 +189,101 @@ fun TopBar(
             }
         }
     }
+    val windowInfo = LocalWindowInfo.current
+    val density = LocalDensity.current
+    val containerWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
+
     TopAppBar(
         navigationIcon = {
             BackButton(navController)
         },
         title = {},
         actions = {
-            IconButton(
+            Row(
                 modifier = Modifier
-                    .semantics {
-                        contentDescription = "Studio EQ"
-                    },
-                onClick = {
-                    navController.add(Router.StudioEqPage)
-                }) {
-                Icon(
-                    imageVector = Icons.Outlined.Tune,
-                    contentDescription = "Studio EQ",
-                    modifier = Modifier.size(28.dp),
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            IconButton(
-                modifier = Modifier
-                    .semantics {
-                        contentDescription = "Queue Page"
-                    },
-                onClick = {
-                    navController.add(Router.QueuePage)
-                }) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.QueueMusic,
-                    contentDescription = "Queue Page",
+                    .widthIn(max = (containerWidthDp - 56.dp).coerceAtLeast(120.dp))
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
                     modifier = Modifier
-                        .size(30.dp),
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            IconButton(
-                modifier = Modifier
-                    .semantics {
-                        contentDescription = "Adjust Volume"
-                    },
-                onClick = {
-                    popupVolumeWindow = true
-                }) {
-                Icon(
-                    imageVector = volumeIcon,
-                    contentDescription = "Operate More, will open popup",
+                        .semantics {
+                            contentDescription = "Studio EQ"
+                        },
+                    onClick = {
+                        navController.add(Router.StudioEqPage)
+                    }) {
+                    Icon(
+                        imageVector = Icons.Outlined.Tune,
+                        contentDescription = "Studio EQ",
+                        modifier = Modifier.size(28.dp),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                IconButton(
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape),
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            IconButton(onClick = {
-                showDialog = true
-            }) {
-                Icon(
-                    imageVector = timerIcon,
-                    contentDescription = "Operate More, will open dialog",
+                        .semantics {
+                            contentDescription = "Queue Page"
+                        },
+                    onClick = {
+                        navController.add(Router.QueuePage)
+                    }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.QueueMusic,
+                        contentDescription = "Queue Page",
+                        modifier = Modifier.size(30.dp),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                IconButton(
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape),
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
+                        .semantics {
+                            contentDescription = "Adjust Volume"
+                        },
+                    onClick = {
+                        popupVolumeWindow = true
+                    }) {
+                    Icon(
+                        imageVector = volumeIcon,
+                        contentDescription = "Operate More, will open popup",
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        showDialog = true
+                    }) {
+                    Icon(
+                        imageVector = timerIcon,
+                        contentDescription = "Operate More, will open dialog",
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                val searchDescription = stringResource(R.string.search)
+                IconButton(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .semantics {
+                            contentDescription = searchDescription
+                        },
+                    onClick = {
+                        navController.add(Router.SearchPage)
+                    }) {
+                    Icon(
+                        Icons.Filled.Search,
+                        modifier = Modifier.size(30.dp),
+                        contentDescription = searchDescription,
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                content()
             }
-            val searchDescription = stringResource(R.string.search)
-            IconButton(
-                modifier = Modifier
-                    .size(50.dp)
-                    .semantics {
-                        contentDescription = searchDescription
-                    },
-                onClick = {
-                    navController.add(Router.SearchPage)
-//                    navController.navigate(
-//                        Router.SearchPage.route
-//                    )
-                }) {
-                Icon(
-                    Icons.Filled.Search,
-                    modifier = Modifier.size(30.dp),
-                    contentDescription = searchDescription,
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            content()
         }
     )
 }
