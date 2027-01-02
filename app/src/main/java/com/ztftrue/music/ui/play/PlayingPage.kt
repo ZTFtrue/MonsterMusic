@@ -145,6 +145,7 @@ import com.ztftrue.music.play.MediaItemUtils
 import com.ztftrue.music.play.manager.MediaCommands
 import com.ztftrue.music.sqlData.model.DictionaryApp
 import com.ztftrue.music.sqlData.model.MusicItem
+import com.ztftrue.music.ui.play.visualizer.VisualizerFullscreenView
 import com.ztftrue.music.ui.public.TrackPlaylistPickerDialogs
 import com.ztftrue.music.ui.public.DeleteTip
 import com.ztftrue.music.ui.public.OperateDialog

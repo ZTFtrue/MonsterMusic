@@ -74,6 +74,8 @@ import coil3.request.crossfade
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 import com.ztftrue.music.MusicViewModel
+import com.ztftrue.music.getAlbumCover
+import com.ztftrue.music.getCustomCoverModel
 import com.ztftrue.music.R
 import com.ztftrue.music.Router
 import com.ztftrue.music.play.MediaItemUtils

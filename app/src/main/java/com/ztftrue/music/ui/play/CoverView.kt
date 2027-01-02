@@ -1,5 +1,9 @@
 package com.ztftrue.music.ui.play
 
+import com.ztftrue.music.ui.play.visualizer.MatrixRainVisualizer
+import com.ztftrue.music.ui.play.visualizer.MilkdropVisualizer
+import com.ztftrue.music.ui.play.visualizer.SpectrumVisualizer
+
 import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background

@@ -1,4 +1,4 @@
-package com.ztftrue.music.ui.play
+package com.ztftrue.music.ui.play.visualizer
 
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas

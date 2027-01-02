@@ -1,4 +1,4 @@
-package com.ztftrue.music.ui.play
+package com.ztftrue.music.ui.play.visualizer
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
