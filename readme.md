@@ -126,6 +126,7 @@ Or download the latest APK directly from the **[Releases Section](https://github
   <img alt="Studio PEQ" src="./Picture/studio_peq.jpg" width="200px"/>
   <img alt="Studio Effects" src="./Picture/effect.jpg" width="200px"/>
   <img alt="Matrix Visualizer" src="./Picture/matrix.gif" width="200px"/>
+  <img alt="Milkdrop Visualizer" src="./Picture/milkdrop.jpg" width="200px"/>
 </div>
 <div align="center">
   <img alt="Synced Lyrics" src="./Picture/lyrics.png" width="200px"/>
