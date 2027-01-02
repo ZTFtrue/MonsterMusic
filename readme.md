@@ -120,21 +120,23 @@ Or download the latest APK directly from the **[Releases Section](https://github
 
 ## 📱 Screenshots
 
-<div align="center">
-  <img alt="Now Playing" src="./Picture/cover.jpg" width="200px"/>
-  <img alt="Equalizer & Filter Type" src="./Picture/equalizer.jpg" width="200px"/>
-  <img alt="Studio PEQ" src="./Picture/studio_peq.jpg" width="200px"/>
-  <img alt="Studio Effects" src="./Picture/effect.jpg" width="200px"/>
-  <img alt="Matrix Visualizer" src="./Picture/matrix.gif" width="200px"/>
-  <img alt="Milkdrop Visualizer" src="./Picture/milkdrop.jpg" width="200px"/>
-</div>
-<div align="center">
-  <img alt="Synced Lyrics" src="./Picture/lyrics.png" width="200px"/>
-  <img alt="Dictionary Lookup" src="./Picture/dic.png" width="200px"/>
-  <img alt="Library - Songs" src="./Picture/songs.jpg" width="200px"/>
-  <img alt="Library - Albums" src="./Picture/albums.jpg" width="200px"/>
-  <img alt="Settings" src="./Picture/settings.jpg" width="200px"/>
-</div>
+### 🎵 Player & Audio DSP
+
+| Now Playing | Equalizer & Filter Type | Studio PEQ | Studio Effects |
+| :---: | :---: | :---: | :---: |
+| <img alt="Now Playing" src="./Picture/cover.jpg" width="180"/> | <img alt="Equalizer & Filter Type" src="./Picture/equalizer.jpg" width="180"/> | <img alt="Studio PEQ" src="./Picture/studio_peq.jpg" width="180"/> | <img alt="Studio Effects" src="./Picture/effect.jpg" width="180"/> |
+
+### 🌌 Visualizers & Lyrics
+
+| Matrix Visualizer | Milkdrop Visualizer | Synced Lyrics | Dictionary Lookup |
+| :---: | :---: | :---: | :---: |
+| <img alt="Matrix Visualizer" src="./Picture/matrix.gif" width="180"/> | <img alt="Milkdrop Visualizer" src="./Picture/milkdrop.jpg" width="180"/> | <img alt="Synced Lyrics" src="./Picture/lyrics.png" width="180"/> | <img alt="Dictionary Lookup" src="./Picture/dic.png" width="180"/> |
+
+### 📚 Library & Settings
+
+| Library - Songs | Library - Albums | Settings |
+| :---: | :---: | :---: |
+| <img alt="Library - Songs" src="./Picture/songs.jpg" width="180"/> | <img alt="Library - Albums" src="./Picture/albums.jpg" width="180"/> | <img alt="Settings" src="./Picture/settings.jpg" width="180"/> |
 
 ---
 
