@@ -47,9 +47,11 @@ Or download the latest APK directly from the **[Releases Section](https://github
 ### 🎛️ Native C DSP Audio Engine
 - **Ultra-Low Latency Core**: Audio processing is implemented in native C (`app/src/main/cpp/`) for maximum performance, real-time response, and zero garbage-collection jitter.
 - **Dual Filter Architectures**:
-  - **Biquad IIR Filters**: High-precision, zero-latency parametric equalizer filters.
+  - **Biquad IIR Filters**: High-precision, zero-latency parametric and graphic equalizer filters.
   - **FFT FIR Filters**: 2048-point Fast Fourier Transform linear-phase filtering for transparent acoustic response without phase distortion.
-- **Master Soft Limiter**: Integrated stereo-linked peak tracking with a smooth tanh curve to eliminate harsh digital clipping.
+- **Studio Parametric EQ (PEQ)**: Expandable multi-band PEQ (20+ bands) with independent left/right channel control, AutoEQ / Equalizer APO / Wavelet / Poweramp preset import, and suggested preamp calculation.
+- **True Peak Lookahead Limiter**: 4x oversampled True Peak detection with Raw / Auto / Always protection modes and stereo-linked gain reduction to eliminate inter-sample clipping.
+- **High-Precision Resampler & Output**: Native polyphase windowed-sinc resampler with ARM64/ARMv7 NEON acceleration, dynamic sample rate policies, optional Oboe/AAudio backend, and experimental USB DAC UAC output.
 - **Stereo Spatializer**: Native stereo widening virtualizer that expands your soundstage.
 
 ### 🎚️ Studio Audio Effects Suite
@@ -121,11 +123,12 @@ Or download the latest APK directly from the **[Releases Section](https://github
 <div align="center">
   <img alt="Now Playing" src="./Picture/cover.jpg" width="200px"/>
   <img alt="Equalizer & Filter Type" src="./Picture/equalizer.jpg" width="200px"/>
+  <img alt="Studio PEQ" src="./Picture/studio_peq.jpg" width="200px"/>
   <img alt="Studio Effects" src="./Picture/effect.jpg" width="200px"/>
   <img alt="Matrix Visualizer" src="./Picture/matrix.gif" width="200px"/>
-  <img alt="Synced Lyrics" src="./Picture/lyrics.png" width="200px"/>
 </div>
 <div align="center">
+  <img alt="Synced Lyrics" src="./Picture/lyrics.png" width="200px"/>
   <img alt="Dictionary Lookup" src="./Picture/dic.png" width="200px"/>
   <img alt="Library - Songs" src="./Picture/songs.jpg" width="200px"/>
   <img alt="Library - Albums" src="./Picture/albums.jpg" width="200px"/>
